@@ -12,10 +12,11 @@
 		<meta name="apple-mobile-web-app-title" content="Tubesy" />
 		<title>Tubesy</title>
 		<script>
+			let theme;
 			try {
-				const t = localStorage.getItem('tubesy-theme');
-				if (t) document.documentElement.dataset.theme = t;
+				theme = localStorage.getItem('tubesy-theme');
 			} catch {}
+			document.documentElement.dataset.theme = theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 		</script>
 		%sveltekit.head%
 	</head>

@@ -1,9 +1,13 @@
 import asyncio
+import gzip
 import logging
 from contextlib import asynccontextmanager
+from functools import lru_cache
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import config
@@ -116,6 +120,35 @@ def info(_user: User = Depends(current_user)):
     return {"version": config.VERSION, "update": checker.update}
 
 
+PACKED = {
+    ".js": "text/javascript", ".css": "text/css", ".html": "text/html",
+    ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json",
+}
+
+
+@lru_cache(maxsize=256)
+def _packed(path: Path, _mtime: float) -> bytes:
+    return gzip.compress(path.read_bytes(), 6)
+
+
+async def _interface(request: Request, path: Path, cache: str) -> Response:
+    """A file of the interface, compressed where it pays off.
+
+    Only these files: videos need ranges, and answers with personal data stay
+    uncompressed on purpose (their size would give away parts of the content).
+    """
+    headers = {"Cache-Control": cache}
+    kind = PACKED.get(path.suffix)
+    if kind is None:
+        return FileResponse(path, headers=headers)
+    headers["Vary"] = "Accept-Encoding"
+    stat = path.stat()
+    if stat.st_size < 1000 or "gzip" not in request.headers.get("accept-encoding", "").lower():
+        return FileResponse(path, media_type=kind, headers=headers)
+    body = await run_in_threadpool(_packed, path, stat.st_mtime)
+    return Response(body, media_type=kind, headers={**headers, "Content-Encoding": "gzip"})
+
+
 @app.exception_handler(StarletteHTTPException)
 async def spa_fallback(request: Request, exc: StarletteHTTPException):
     """Serves the Svelte build; unknown non-API paths get index.html for client-side routing."""
@@ -125,8 +158,8 @@ async def spa_fallback(request: Request, exc: StarletteHTTPException):
         candidate = (root / path.lstrip("/")).resolve()
         if candidate.is_relative_to(root) and candidate.is_file():
             cache = "public, max-age=31536000, immutable" if "/_app/immutable/" in path else "no-cache"
-            return FileResponse(candidate, headers={"Cache-Control": cache})
+            return await _interface(request, candidate, cache)
         index = root / "index.html"
         if index.is_file():
-            return FileResponse(index, headers={"Cache-Control": "no-cache"})
+            return await _interface(request, index, "no-cache")
     return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))

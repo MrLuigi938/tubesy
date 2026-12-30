@@ -486,9 +486,9 @@
 	<section class="card p-5">
 		<h2 class="font-semibold">{t('Passwort ändern')}</h2>
 		<form class="mt-4 space-y-3" onsubmit={changePassword}>
-			<input class="input" type="password" placeholder={t('Aktuelles Passwort')} bind:value={current} autocomplete="current-password" required />
-			<input class="input" type="password" placeholder={t('Neues Passwort (mind. {n} Zeichen)', { n: minLength })} bind:value={next} autocomplete="new-password" minlength={minLength} required />
-			<input class="input" type="password" placeholder={t('Neues Passwort wiederholen')} bind:value={confirmPw} autocomplete="new-password" required />
+			<label class="block"><span class="label">{t('Aktuelles Passwort')}</span><input class="input" type="password" bind:value={current} autocomplete="current-password" required /></label>
+			<label class="block"><span class="label">{t('Neues Passwort (mind. {n} Zeichen)', { n: minLength })}</span><input class="input" type="password" bind:value={next} autocomplete="new-password" minlength={minLength} required /></label>
+			<label class="block"><span class="label">{t('Neues Passwort wiederholen')}</span><input class="input" type="password" bind:value={confirmPw} autocomplete="new-password" required /></label>
 			<button class="btn-primary" disabled={busy}>{#if busy}<Icon name="loader" size={16} />{/if}{t('Passwort ändern')}</button>
 		</form>
 	</section>
@@ -533,9 +533,9 @@
 				<li class="flex items-center gap-3 border-t border-border px-5 py-3">
 					<Icon name="link" class="text-muted" />
 					<div class="min-w-0 flex-1">
-						<p class="text-sm font-medium">
-							{tk.name}
-							<span class="badge ml-1 {tk.scope === 'full' ? 'bg-warn-soft text-warn' : 'bg-surface-2 text-muted'}">{tk.scope === 'full' ? t('Lesen & Downloads') : t('Nur lesen')}</span>
+						<p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+							<span class="max-w-full wrap-anywhere">{tk.name}</span>
+							<span class="badge {tk.scope === 'full' ? 'bg-warn-soft text-warn' : 'bg-surface-2 text-muted'}">{tk.scope === 'full' ? t('Lesen & Downloads') : t('Nur lesen')}</span>
 						</p>
 						<p class="text-xs text-muted"><code>{tk.prefix}…</code> · {t('erstellt {date}', { date: date(tk.created_at) })} · {tk.last_used_at ? t('zuletzt genutzt {when}', { when: relative(tk.last_used_at) }) : t('noch nie genutzt')}</p>
 					</div>

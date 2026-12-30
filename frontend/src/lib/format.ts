@@ -11,6 +11,11 @@ export function bytes(n: number | null | undefined): string {
 	return `${n.toLocaleString(locale(), { maximumFractionDigits: i >= 3 ? 2 : i ? 1 : 0 })} ${units[i]}`;
 }
 
+/** 42.3 → „42,3 %“ or “42.3%”. */
+export function percent(n: number): string {
+	return (n / 100).toLocaleString(locale(), { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
 export function duration(sec: number | null | undefined): string {
 	if (sec == null || !isFinite(sec)) return '';
 	sec = Math.round(sec);

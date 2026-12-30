@@ -96,8 +96,8 @@
 		<section class="card p-5">
 			<h2 class="font-semibold">{t('Neue Einladung')}</h2>
 			<form class="mt-4 space-y-3" onsubmit={create}>
-				<input class="input" bind:value={form.note} placeholder={t('Notiz, z. B. „Für Max“')} maxlength="255" />
-				<div class="grid grid-cols-3 gap-2">
+				<input class="input" bind:value={form.note} placeholder={t('Notiz, z. B. „Für Max“')} aria-label={t('Notiz')} maxlength="255" />
+				<div class="grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2">
 					<label><span class="label text-xs">{t('Rolle')}</span><select class="input" bind:value={form.role}><option value="user">{t('Benutzer|Rolle')}</option><option value="admin">{t('Admin')}</option></select></label>
 					<label><span class="label text-xs">{t('Nutzungen')}</span><input class="input" type="number" min="1" max="1000" bind:value={form.max_uses} /></label>
 					<label><span class="label text-xs">{t('Gültig')}</span><select class="input" bind:value={form.expires_days}><option value="1">{t('1 Tag')}</option><option value="7">{t('{n} Tage', { n: 7 })}</option><option value="30">{t('{n} Tage', { n: 30 })}</option><option value="">{t('Unbegrenzt')}</option></select></label>
@@ -123,15 +123,15 @@
 		{:else}
 			<ul>
 				{#each invites as i (i.id)}
-					<li class="flex items-center gap-3 border-t border-border px-5 py-3 {expired(i) ? 'opacity-55' : ''}">
+					<li class="flex items-center gap-3 border-t border-border px-5 py-3 {expired(i) ? 'text-muted' : ''}">
 						<div class="min-w-0 flex-1">
-							<p class="truncate text-sm font-medium">{i.note || t('Ohne Notiz')} {#if i.role === 'admin'}<span class="badge bg-accent-soft text-accent">{t('Admin')}</span>{/if}</p>
+							<p class="flex items-center gap-2 text-sm font-medium"><span class="truncate" title={i.note}>{i.note || t('Ohne Notiz')}</span>{#if i.role === 'admin'}<span class="badge bg-accent-soft text-accent">{t('Admin')}</span>{/if}</p>
 							<p class="text-xs text-muted">
 								{t('{used}/{max} genutzt', { used: i.uses, max: i.max_uses })} · {i.expires_at ? t('gültig bis {date}', { date: date(i.expires_at) }) : t('unbegrenzt gültig')}
 								{#if expired(i)} · <span class="text-danger">{t('abgelaufen')}</span>{/if}
 							</p>
 						</div>
-						<button class="btn-icon hover:text-danger" title={t('Widerrufen')} onclick={() => remove(i)}><Icon name="trash" size={16} /></button>
+						<button class="btn-icon hover:text-danger" title={t('Widerrufen')} aria-label="{t('Widerrufen')}: {i.note || t('Ohne Notiz')}" onclick={() => remove(i)}><Icon name="trash" size={16} /></button>
 					</li>
 				{/each}
 			</ul>

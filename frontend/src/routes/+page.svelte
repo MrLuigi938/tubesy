@@ -223,6 +223,7 @@
 			<input
 				class="input h-11 pl-9 text-base sm:text-sm"
 				placeholder="https://www.youtube.com/watch?v=…"
+				aria-label={t('Link zum Video, zur Playlist oder zum Kanal')}
 				bind:value={url}
 				type="url"
 				inputmode="url"
@@ -237,12 +238,12 @@
 	<SupportedSites />
 
 	{#if probeError}
-		<div class="mt-3 rounded-lg bg-danger-soft px-3 py-2.5 text-sm text-danger">
-			<div class="flex items-start gap-2"><Icon name="alert" size={16} class="mt-0.5 shrink-0" /><span class="break-words">{probeError}</span></div>
+		<div role="alert" class="mt-3 rounded-lg bg-danger-soft px-3 py-2.5 text-sm text-danger">
+			<div class="flex items-start gap-2"><Icon name="alert" size={16} class="mt-0.5 shrink-0" /><span class="min-w-0 break-words">{probeError}</span></div>
 			<div class="mt-2.5 flex flex-wrap items-center gap-2 border-t border-danger/20 pt-2.5 text-text">
 				<span class="text-xs text-muted">{t('Tubesy kann selbst auf der Seite nach dem Video suchen.')}</span>
 				<span class="ml-auto"></span>
-				<select class="input h-8 w-auto py-0.5 text-xs" bind:value={presetId} aria-label={t('Preset')}>
+				<select class="input h-8 w-auto max-w-full min-w-0 py-0.5 text-xs" bind:value={presetId} aria-label={t('Preset')}>
 					{#each presets as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 				</select>
 				<label class="flex items-center gap-1.5 text-xs"><input type="checkbox" bind:checked={hideIt} /> {t('Ausblenden')}</label>
@@ -255,8 +256,8 @@
 
 	{#if result}
 		<div class="card mt-4 overflow-hidden">
-			<div class="flex gap-4 p-4">
-				<Thumb src={result.thumbnail ?? entries[0]?.thumbnail ?? null} class="aspect-video w-32 sm:w-44" />
+			<div class="flex gap-3 p-4 sm:gap-4">
+				<Thumb src={result.thumbnail ?? entries[0]?.thumbnail ?? null} class="aspect-video w-28 self-start sm:w-44" />
 				<div class="min-w-0 flex-1">
 					<span class="badge bg-surface-2 text-muted">
 						{result.type === 'playlist' ? t('Playlist · {n} Videos', { n: result.count ?? 0 }) : (result.extractor ?? 'Video')}
@@ -277,7 +278,7 @@
 			{#if result.type === 'playlist'}
 				<div class="border-t border-border">
 					<div class="flex flex-wrap items-center gap-2 px-4 py-2.5">
-						<input class="input h-8 max-w-56 py-1" placeholder={t('Filtern…')} bind:value={filter} />
+						<input class="input h-8 max-w-56 py-1" placeholder={t('Filtern…')} aria-label={t('Playlist filtern')} bind:value={filter} />
 						<button class="btn-ghost h-8 px-2.5 py-1" onclick={() => selectAll(true)}>{t('Alle')}</button>
 						<button class="btn-ghost h-8 px-2.5 py-1" onclick={() => selectAll(false)}>{t('Keine')}</button>
 						<span class="ml-auto text-sm text-muted">{t('{n} von {total} ausgewählt', { n: selected.size, total: entries.length })}</span>
@@ -288,7 +289,7 @@
 								<label class="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-2">
 									<input type="checkbox" checked={selected.has(entry.index)} onchange={() => toggle(entry.index)} />
 									<span class="w-8 text-right text-xs text-muted tabular-nums">{entry.index}</span>
-									<span class="min-w-0 flex-1 truncate text-sm {entry.known ? 'text-muted' : ''}">{entry.title}</span>
+									<span class="min-w-0 flex-1 line-clamp-2 wrap-anywhere sm:line-clamp-1 text-sm {entry.known ? 'text-muted' : ''}">{entry.title}</span>
 									{#if entry.known}<span class="badge bg-surface-2 text-muted">{t('schon da')}</span>{/if}
 									<span class="text-xs text-muted tabular-nums">{duration(entry.duration)}</span>
 								</label>
@@ -321,29 +322,30 @@
 				<TargetPicker bind:folderId bind:series seriesHint={(result.type === 'playlist' ? result.title : result.uploader) ?? ''} />
 			</div>
 
-			<div class="flex flex-col gap-3 border-t border-border bg-surface-2/50 px-4 py-3 sm:flex-row sm:items-center">
-				<label class="flex items-center gap-2 text-sm">
+			<!-- Wraps as a whole: the card is never wide enough for all of it in every language. -->
+			<div class="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-border bg-surface-2/50 px-4 py-3">
+				<label class="flex max-w-full items-center gap-2 text-sm">
 					<span class="text-muted">{t('Preset')}</span>
-					<select class="input h-9 w-auto py-1" bind:value={presetId}>
+					<select class="input h-9 w-auto min-w-0 py-1" bind:value={presetId}>
 						{#each presets as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 					</select>
 				</label>
 				{#if result.type === 'playlist'}
-					<label class="flex items-center gap-2 text-sm text-muted">
+					<label class="flex items-center gap-2 text-sm whitespace-nowrap text-muted">
 						<input type="checkbox" bind:checked={ownFolder} /> {t('Eigener Ordner')}
 					</label>
 				{/if}
-				<label class="flex items-center gap-2 text-sm text-muted" title={t('Verdeckt anzeigen und nie an Dashboards wie Heimdeck geben')}>
+				<label class="flex items-center gap-2 text-sm whitespace-nowrap text-muted" title={t('Verdeckt anzeigen und nie an Dashboards wie Heimdeck geben')}>
 					<input type="checkbox" bind:checked={hideIt} /> <Icon name="eye-off" size={14} />{t('Ausblenden')}
 				</label>
-				<div class="flex gap-2 sm:ml-auto">
+				<div class="ml-auto flex flex-wrap justify-end gap-2 max-sm:w-full">
 					<button class="btn-ghost" onclick={() => (result = null)}>{t('Verwerfen')}</button>
 					{#if result.type === 'playlist'}
 						<a class="btn-secondary" href="/subscriptions?url={encodeURIComponent(result.url)}" title={t('Neue Videos künftig von selbst herunterladen')}>
 							<Icon name="rss" size={16} />{t('Abonnieren')}
 						</a>
 					{/if}
-					<button class="btn-primary" disabled={submitting || (result.type === 'playlist' && !selected.size)} onclick={submit}>
+					<button class="btn-primary max-sm:w-full" disabled={submitting || (result.type === 'playlist' && !selected.size)} onclick={submit}>
 						{#if submitting}<Icon name="loader" size={16} />{:else}<Icon name="download" size={16} />{/if}
 						{result.type === 'playlist' ? t('{n} herunterladen', { n: selected.size }) : t('Herunterladen')}
 					</button>
@@ -354,7 +356,7 @@
 </section>
 
 <section class="mx-auto mt-10 max-w-3xl">
-	<div class="mb-3 flex items-center gap-3">
+	<div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
 		<h2 class="text-lg font-semibold">{t('Warteschlange')}</h2>
 		{#if activeCount}<span class="badge bg-info-soft whitespace-nowrap text-info">{t('{n} aktiv', { n: activeCount })}</span>{/if}
 		{#if finishedCount}
@@ -380,7 +382,7 @@
 	<section class="mx-auto mt-10 max-w-3xl">
 		<div class="mb-3 flex items-center">
 			<h2 class="text-lg font-semibold">{t('Zuletzt fertig')}</h2>
-			<a href="/library" class="ml-auto text-sm font-medium text-accent hover:underline">{t('Zur Bibliothek')}</a>
+			<a href="/library" class="tap ml-auto text-sm font-medium text-accent hover:underline">{t('Zur Bibliothek')}</a>
 		</div>
 		<div class="space-y-2">
 			{#each recent as raw (raw.id)}
@@ -390,7 +392,7 @@
 					<div class="min-w-0 flex-1">
 						{#if masked(raw)}
 							<p class="truncate text-sm font-medium text-muted">{t('Ausgeblendetes Video')}</p>
-							<button class="text-xs font-medium text-accent hover:underline" onclick={() => reveal(d.id).catch((err) => toast(errorText(err), 'error'))}>
+							<button class="tap py-1 text-xs font-medium text-accent hover:underline" onclick={() => reveal(d.id).catch((err) => toast(errorText(err), 'error'))}>
 								{t('Antippen zum Anzeigen')}
 							</button>
 						{:else}
@@ -398,7 +400,7 @@
 							<p class="truncate text-xs text-muted">{d.filename}</p>
 						{/if}
 					</div>
-					<a class="btn-icon" href="/api/downloads/{d.id}/file" title={t('Herunterladen')}><Icon name="download" /></a>
+					<a class="btn-icon" href="/api/downloads/{d.id}/file" title={t('Herunterladen')} aria-label="{t('Herunterladen')}: {masked(raw) ? t('Ausgeblendetes Video') : d.title}"><Icon name="download" /></a>
 				</div>
 			{/each}
 		</div>

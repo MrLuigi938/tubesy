@@ -187,8 +187,8 @@
 					<p class="truncate text-xs text-muted" title={p.issuer}>{p.issuer}</p>
 				</div>
 				<button class="btn-secondary" onclick={() => test(p)}>{t('Testen')}</button>
-				<button class="btn-icon" title={t('Bearbeiten')} onclick={() => edit(p)}><Icon name="edit" size={16} /></button>
-				<button class="btn-icon hover:text-danger" title={t('Löschen')} onclick={() => ((removing = p), (removeOpen = true))}><Icon name="trash" size={16} /></button>
+				<button class="btn-icon" title={t('Bearbeiten')} aria-label="{t('Bearbeiten')}: {p.name}" onclick={() => edit(p)}><Icon name="edit" size={16} /></button>
+				<button class="btn-icon hover:text-danger" title={t('Löschen')} aria-label="{t('Löschen')}: {p.name}" onclick={() => ((removing = p), (removeOpen = true))}><Icon name="trash" size={16} /></button>
 			</li>
 		{/each}
 	</ul>

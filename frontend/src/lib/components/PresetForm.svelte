@@ -32,11 +32,12 @@
 <div class="space-y-5">
 	<div>
 		<span class="label">{t('Typ')}</span>
-		<div class="inline-flex rounded-lg border border-border p-0.5">
+		<div class="inline-flex rounded-lg border border-border p-0.5" role="group" aria-label={t('Typ')}>
 			{#each [['video', 'Video'], ['audio', 'Nur Audio']] as [value, label] (value)}
 				<button
 					type="button"
-					class="rounded-md px-4 py-1.5 text-sm font-medium {options.mode === value ? 'bg-accent-strong text-white' : 'text-muted hover:text-text'}"
+					aria-pressed={options.mode === value}
+					class="tap rounded-md px-4 py-1.5 text-sm font-medium {options.mode === value ? 'bg-accent-strong text-white' : 'text-muted hover:text-text'}"
 					onclick={() => (options.mode = value as 'video' | 'audio')}>{t(label)}</button
 				>
 			{/each}

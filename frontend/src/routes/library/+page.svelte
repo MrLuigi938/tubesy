@@ -34,6 +34,17 @@
 	// Bumped to reload the lists after a clean-up.
 	let generation = $state(0);
 
+	// Arrow keys move between the tabs, as everywhere else.
+	function arrows(e: KeyboardEvent) {
+		const at = TABS.findIndex(([v]) => v === tab);
+		const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[e.key];
+		if (to === undefined) return;
+		e.preventDefault();
+		const next = TABS[(to + TABS.length) % TABS.length][0];
+		document.getElementById(`tab-${next}`)?.focus();
+		navigate({ tab: next });
+	}
+
 	function navigate(params: Record<string, string>) {
 		goto(`/library?${new URLSearchParams(params)}`, { reset: false });
 	}
@@ -106,14 +117,14 @@
 			<p class="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted uppercase"><Icon name="folder" size={14} />Playlist</p>
 			<h1 class="mt-1 text-2xl font-semibold tracking-tight break-words">{playlist}</h1>
 		</div>
-		<div class="flex gap-2">
+		<div class="flex flex-wrap gap-2">
 			<a class="btn-primary" href="/api/playlists/zip?title={encodeURIComponent(playlist)}" download>
 				<Icon name="download" size={16} />{t('Alle herunterladen (ZIP)')}
 			</a>
-			<button class="btn-secondary" title={t('Playlist ausblenden')} disabled={busy} onclick={hidePlaylist}>
+			<button class="btn-secondary" title={t('Playlist ausblenden')} aria-label="{t('Playlist ausblenden')}: {playlist}" disabled={busy} onclick={hidePlaylist}>
 				<Icon name="eye-off" size={16} />
 			</button>
-			<button class="btn-secondary hover:text-danger" title={t('Playlist löschen')} onclick={() => ((deleteFiles = true), (deleteOpen = true))}>
+			<button class="btn-secondary hover:text-danger" title={t('Playlist löschen')} aria-label="{t('Playlist löschen')}: {playlist}" onclick={() => ((deleteFiles = true), (deleteOpen = true))}>
 				<Icon name="trash" size={16} />
 			</button>
 		</div>
@@ -126,12 +137,17 @@
 			<p class="mt-1 text-sm text-muted">{t('Deine fertigen Downloads: direkt im Browser abspielen oder herunterladen.')}</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-			<div class="inline-flex rounded-lg border border-border bg-surface p-0.5" role="tablist">
+			<div class="inline-flex rounded-lg border border-border bg-surface p-0.5" role="tablist" aria-label={t('Bibliothek')}>
 				{#each TABS as [value, label, icon] (value)}
 					<button
 						role="tab"
 						aria-selected={tab === value}
-						class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors {tab === value ? 'bg-accent-strong text-white' : 'text-muted hover:text-text'}"
+						id="tab-{value}"
+						aria-controls="bibliothek"
+						aria-label={t(label)}
+						tabindex={tab === value ? 0 : -1}
+						onkeydown={arrows}
+						class="tap flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors {tab === value ? 'bg-accent-strong text-white' : 'text-muted hover:text-text'}"
 						onclick={() => navigate({ tab: value })}
 					>
 						<Icon name={icon} size={16} /><span class={value === 'hidden' ? 'hidden sm:inline' : ''}>{t(label)}</span>
@@ -141,6 +157,7 @@
 			<button class="btn-secondary" onclick={openCleanup}><Icon name="sparkles" size={16} />{t('Aufräumen…')}</button>
 		</div>
 	</div>
+	<div id="bibliothek" role="tabpanel" aria-labelledby="tab-{tab}">
 	{#key generation}
 		{#if tab === 'playlists'}
 			<PlaylistGrid onselect={(title) => navigate({ tab: 'playlists', playlist: title })} />
@@ -150,6 +167,7 @@
 			<DownloadBrowser standalone hidden="exclude" />
 		{/if}
 	{/key}
+	</div>
 {/if}
 
 <Modal bind:open={deleteOpen} title={t('Playlist löschen?')} size="sm">

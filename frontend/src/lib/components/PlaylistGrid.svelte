@@ -91,7 +91,7 @@
 <div class="mb-5 flex gap-2">
 	<div class="relative flex-1">
 		<Icon name="search" size={16} class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-		<input class="input pl-9" placeholder={t('Playlist suchen…')} bind:value={q} oninput={() => later(250)} />
+		<input class="input pl-9" placeholder={t('Playlist suchen…')} aria-label={t('Playlist suchen…')} bind:value={q} oninput={() => later(250)} />
 	</div>
 	{#if groups.length}
 		<button class="btn-secondary {selecting ? 'border-accent text-accent' : ''}" onclick={() => ((selecting = !selecting), (selected = new Set()))}>
@@ -128,7 +128,7 @@
 	<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 		{#each groups as g (g.title)}
 			{@const isSelected = selected.has(g.title)}
-			<button class="group text-left" onclick={() => (selecting ? toggle(g.title) : onselect(g.title))}>
+			<button class="group text-left" aria-pressed={selecting ? isSelected : undefined} onclick={() => (selecting ? toggle(g.title) : onselect(g.title))}>
 				<!-- stacked look: two offset layers behind the cover -->
 				<div class="relative mx-3 h-2 rounded-t-lg bg-surface-2/60"></div>
 				<div class="relative mx-1.5 h-1.5 rounded-t-lg bg-surface-2"></div>

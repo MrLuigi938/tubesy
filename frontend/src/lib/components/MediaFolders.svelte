@@ -78,12 +78,12 @@
 			{#each items as f (f.id)}
 				<li class="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
 					<div class="min-w-0 flex-1">
-						<p class="text-sm font-medium">{f.name} <span class="badge bg-surface-2 text-muted">{t(KINDS.find(([k]) => k === f.kind)?.[1] ?? '')}</span></p>
-						<p class="truncate text-xs text-muted" title={f.path}>{f.path}</p>
+						<p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">{f.name} <span class="badge bg-surface-2 text-muted">{t(KINDS.find(([k]) => k === f.kind)?.[1] ?? '')}</span></p>
+						<p class="text-xs text-muted wrap-anywhere">{f.path}</p>
 						<p class="text-xs {f.ok ? 'text-muted' : 'text-danger'}">{f.ok ? t('{size} frei · {n} Videos von Tubesy', { size: bytes(f.free_bytes), n: f.downloads }) : t('nicht erreichbar oder nicht beschreibbar')}</p>
 					</div>
-					<button class="btn-icon" title={t('Bearbeiten')} onclick={() => edit(f)}><Icon name="edit" size={16} /></button>
-					<button class="btn-icon hover:text-danger" title={t('Entfernen')} onclick={() => remove(f)}><Icon name="trash" size={16} /></button>
+					<button class="btn-icon" title={t('Bearbeiten')} aria-label="{t('Bearbeiten')}: {f.name}" onclick={() => edit(f)}><Icon name="edit" size={16} /></button>
+					<button class="btn-icon hover:text-danger" title={t('Entfernen')} aria-label="{t('Entfernen')}: {f.name}" onclick={() => remove(f)}><Icon name="trash" size={16} /></button>
 				</li>
 			{/each}
 		</ul>

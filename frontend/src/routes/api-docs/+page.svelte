@@ -35,6 +35,5 @@
 <h1 class="text-2xl font-semibold tracking-tight">{t('API-Dokumentation')}</h1>
 <p class="mt-1 text-sm text-muted">{t('Anfragen über „Try it out“ werden mit deinem Konto wirklich ausgeführt.')}</p>
 {#if loading}<div class="flex justify-center py-10 text-muted"><Icon name="loader" /></div>{/if}
-{#if error}<p class="mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>{/if}
-<!-- Swagger UI only knows a light theme. -->
-<div bind:this={node} class="mt-4 overflow-x-auto rounded-xl bg-white text-black"></div>
+{#if error}<p role="alert" class="mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>{/if}
+<div bind:this={node} class="api-docs mt-4 overflow-x-auto rounded-xl bg-white text-black"></div>

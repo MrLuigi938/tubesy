@@ -93,28 +93,29 @@
 <div class="card table-wrap">
 	<table>
 		<thead>
-			<tr><th>{t('Benutzer')}</th><th>{t('Rolle')}</th><th>{t('Speicher')}</th><th class="hidden md:table-cell">{t('Letzte Anmeldung')}</th><th></th></tr>
+			<tr><th>{t('Benutzer')}</th><th>{t('Rolle')}</th><th class="hidden sm:table-cell">{t('Speicher')}</th><th class="hidden md:table-cell">{t('Letzte Anmeldung')}</th><th></th></tr>
 		</thead>
 		<tbody>
 			{#each users as u (u.id)}
-				<tr class={u.is_active ? '' : 'opacity-55'}>
+				<tr class={u.is_active ? '' : 'text-muted'}>
 					<td>
-						<p class="font-medium">{u.username} {#if u.id === session.user?.id}<span class="text-xs font-normal text-muted">({t('du')})</span>{/if}</p>
-						<p class="text-xs text-muted">{u.email ?? '–'}</p>
+						<p class="font-medium wrap-anywhere">{u.username} {#if u.id === session.user?.id}<span class="text-xs font-normal text-muted">({t('du')})</span>{/if}</p>
+						<p class="text-xs text-muted wrap-anywhere">{u.email ?? '–'}</p>
+						<p class="text-xs text-muted sm:hidden">{bytes(u.used_bytes)}{u.quota_bytes != null ? ` / ${bytes(u.quota_bytes)}` : ''} · {t('{n} Dateien', { n: u.downloads })}</p>
 					</td>
 					<td>
 						<span class="badge {u.role === 'admin' ? 'bg-accent-soft text-accent' : 'bg-surface-2 text-muted'}">{u.role === 'admin' ? t('Admin') : t('Benutzer|Rolle')}</span>
 						{#if !u.is_active}<span class="badge ml-1 bg-danger-soft text-danger">{t('Gesperrt')}</span>{/if}
 					</td>
-					<td class="whitespace-nowrap">
+					<td class="hidden whitespace-nowrap sm:table-cell">
 						<p class="tabular-nums">{bytes(u.used_bytes)}{u.quota_bytes != null ? ` / ${bytes(u.quota_bytes)}` : ''}</p>
 						<p class="text-xs text-muted">{t('{n} Dateien', { n: u.downloads })}</p>
 					</td>
 					<td class="hidden text-muted md:table-cell">{relative(u.last_login_at)}</td>
 					<td class="text-right whitespace-nowrap">
-						<button class="btn-icon" title={t('Bearbeiten')} onclick={() => openEdit(u)}><Icon name="edit" size={16} /></button>
+						<button class="btn-icon" title={t('Bearbeiten')} aria-label="{t('Bearbeiten')}: {u.username}" onclick={() => openEdit(u)}><Icon name="edit" size={16} /></button>
 						{#if u.id !== session.user?.id}
-							<button class="btn-icon hover:text-danger" title={t('Löschen')} onclick={() => ((deleting = u), (deleteFiles = false), (deleteOpen = true))}>
+							<button class="btn-icon hover:text-danger" title={t('Löschen')} aria-label="{t('Löschen')}: {u.username}" onclick={() => ((deleting = u), (deleteFiles = false), (deleteOpen = true))}>
 								<Icon name="trash" size={16} />
 							</button>
 						{/if}

@@ -40,7 +40,8 @@ def test_downloads_are_filed_like_sonarr_does(admin, media, media_url):
     pid = preset(admin, "ablage")
     a = send(admin, pid, media_url, ids["series"], uploader="Kanal", video_id="aaa")
     b = send(admin, pid, media_url, ids["series"], uploader="Kanal", video_id="bbb")  # same day
-    year, day = time.strftime("%Y"), int(time.strftime("%m%d"))
+    now = time.gmtime()  # yt-dlp reads the date from the file's Last-Modified header, which is UTC
+    year, day = time.strftime("%Y", now), int(time.strftime("%m%d", now))
     names = [f for f in files(root / "series") if f.endswith(".mp4")]
     assert names == sorted([f"Kanal/Season {year}/Kanal - S{year}E{day:03d} - Clip [aaa].mp4", f"Kanal/Season {year}/Kanal - S{year}E{day}2 - Clip [bbb].mp4"])
     nfo = ET.parse(root / "series" / names[0].replace(".mp4", ".nfo")).getroot()

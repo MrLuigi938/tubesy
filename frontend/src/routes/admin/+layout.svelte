@@ -22,11 +22,12 @@
 
 {#if session.user?.role === 'admin'}
 	<h1 class="text-2xl font-semibold tracking-tight">{t('Verwaltung')}</h1>
-	<nav class="mt-4 mb-6 flex [scrollbar-width:none] gap-1 overflow-x-auto overflow-y-hidden border-b border-border">
+	<nav aria-label={t('Verwaltung')} class="mt-4 mb-6 flex flex-wrap gap-x-1 border-b border-border">
 		{#each tabs as tab (tab.href)}
 			<a
 				href={tab.href}
-				class="flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap {page.url.pathname.startsWith(tab.href)
+				aria-current={page.url.pathname.startsWith(tab.href) ? 'page' : undefined}
+				class="tap flex items-center gap-2 border-b-2 px-2.5 py-2.5 text-sm font-medium whitespace-nowrap sm:px-3 {page.url.pathname.startsWith(tab.href)
 					? 'border-accent text-text'
 					: 'border-transparent text-muted hover:text-text'}"
 			>

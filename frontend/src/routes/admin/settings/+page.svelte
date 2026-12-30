@@ -183,7 +183,7 @@
 					</div>
 				{:else if s.update_check && isRelease(sys.version)}
 					<p class="text-sm text-ok">
-						✓ {t('Du hast die neueste Version.')}{#if sys.update_checked_at} <span class="text-muted">{t('Zuletzt geprüft: {date}', { date: fmtDate(sys.update_checked_at, true) })}</span>{/if}
+						✓ {t('Du hast die neueste Version.')}{#if sys.update_checked_at}<span class="ml-1.5 text-muted">{t('Zuletzt geprüft: {date}', { date: fmtDate(sys.update_checked_at, true) })}</span>{/if}
 					</p>
 				{:else if !isRelease(sys.version)}
 					<p class="text-xs text-muted">{t('Entwicklungs- und Edge-Builds suchen nicht nach Updates.')}</p>
@@ -215,7 +215,7 @@
 		{#if sys}
 			{@const usedPct = ((sys.disk_total - sys.disk_free) / sys.disk_total) * 100}
 			<dl class="mt-4 space-y-3 text-sm">
-				<div class="flex items-center justify-between gap-2">
+				<div class="flex flex-wrap items-center justify-between gap-2">
 					<dt class="text-muted">yt-dlp</dt>
 					<dd class="flex items-center gap-2 font-mono text-xs">
 						{sys.ytdlp_version}
@@ -224,17 +224,17 @@
 						</button>
 					</dd>
 				</div>
-				<div class="flex justify-between"><dt class="text-muted">ffmpeg</dt><dd class={sys.ffmpeg ? 'text-ok' : 'text-danger'}>{sys.ffmpeg ? t('vorhanden') : t('fehlt')}</dd></div>
-				<div class="flex justify-between"><dt class="text-muted">{t('Deno (für YouTube)')}</dt><dd class={sys.deno ? 'text-ok' : 'text-warn'}>{sys.deno ? t('vorhanden') : t('fehlt')}</dd></div>
-				<div class="flex justify-between"><dt class="text-muted">{t('Browser (für „Trotzdem herunterladen“)')}</dt><dd class={sys.browser ? 'text-ok' : 'text-warn'}>{sys.browser ? t('vorhanden') : t('fehlt')}</dd></div>
-				<div class="flex justify-between gap-4"><dt class="text-muted">{t('Download-Ordner')}</dt><dd class="truncate font-mono text-xs">{sys.download_dir}</dd></div>
-				<div class="flex justify-between"><dt class="text-muted">{t('Schreibrechte')}</dt><dd class={sys.download_dir_writable ? 'text-ok' : 'text-danger'}>{sys.download_dir_writable ? t('vorhanden') : t('fehlen – PUID/PGID bzw. Ordnerrechte prüfen')}</dd></div>
+				<div class="flex justify-between gap-4"><dt class="text-muted">ffmpeg</dt><dd class={sys.ffmpeg ? 'text-ok' : 'text-danger'}>{sys.ffmpeg ? t('vorhanden') : t('fehlt')}</dd></div>
+				<div class="flex justify-between gap-4"><dt class="text-muted">{t('Deno (für YouTube)')}</dt><dd class={sys.deno ? 'text-ok' : 'text-warn'}>{sys.deno ? t('vorhanden') : t('fehlt')}</dd></div>
+				<div class="flex justify-between gap-4"><dt class="text-muted">{t('Browser (für „Trotzdem herunterladen“)')}</dt><dd class={sys.browser ? 'text-ok' : 'text-warn'}>{sys.browser ? t('vorhanden') : t('fehlt')}</dd></div>
+				<div class="flex justify-between gap-4"><dt class="text-muted">{t('Download-Ordner')}</dt><dd class="min-w-0 text-right font-mono text-xs wrap-anywhere">{sys.download_dir}</dd></div>
+				<div class="flex justify-between gap-4"><dt class="text-muted">{t('Schreibrechte')}</dt><dd class={sys.download_dir_writable ? 'text-ok' : 'text-danger'}>{sys.download_dir_writable ? t('vorhanden') : t('fehlen – PUID/PGID bzw. Ordnerrechte prüfen')}</dd></div>
 				<div>
-					<div class="flex justify-between"><dt class="text-muted">{t('Speicherplatz')}</dt><dd class="tabular-nums">{t('{free} frei von {total}', { free: bytes(sys.disk_free), total: bytes(sys.disk_total) })}</dd></div>
+					<div class="flex justify-between gap-4"><dt class="text-muted">{t('Speicherplatz')}</dt><dd class="text-right tabular-nums">{t('{free} frei von {total}', { free: bytes(sys.disk_free), total: bytes(sys.disk_total) })}</dd></div>
 					<div class="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"><div class="h-full rounded-full {usedPct > 90 ? 'bg-danger' : 'bg-info'}" style="width: {usedPct}%"></div></div>
 				</div>
-				<div class="flex justify-between"><dt class="text-muted">{t('Benutzer')}</dt><dd>{sys.users}</dd></div>
-				<div class="flex justify-between"><dt class="text-muted">{t('Downloads')}</dt><dd class="text-right">{Object.entries(sys.downloads_by_status).map(([k, v]) => `${v} ${t(statusNames[k] ?? k)}`).join(' · ') || '–'}</dd></div>
+				<div class="flex justify-between gap-4"><dt class="text-muted">{t('Benutzer')}</dt><dd>{sys.users}</dd></div>
+				<div class="flex justify-between gap-4"><dt class="text-muted">{t('Downloads')}</dt><dd class="text-right">{Object.entries(sys.downloads_by_status).map(([k, v]) => `${v} ${t(statusNames[k] ?? k)}`).join(' · ') || '–'}</dd></div>
 			</dl>
 		{:else}
 			<div class="flex justify-center py-8 text-muted"><Icon name="loader" /></div>

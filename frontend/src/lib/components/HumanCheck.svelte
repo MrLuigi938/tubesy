@@ -65,6 +65,69 @@
 		send({ type, x: part((e.clientX - box.left) / box.width), y: part((e.clientY - box.top) / box.height) });
 	}
 
+	/**
+	 * Fingers: a tap clicks, up and down scrolls the page. Holding first, or moving
+	 * sideways, drags with the button down (sliders and "press and hold" checks).
+	 * Sideways only pushes the picture where it is wider than the screen.
+	 */
+	function touch(node: HTMLElement) {
+		let from = { x: 0, y: 0 };
+		let last = 0;
+		let mode: '' | 'scroll' | 'drag' | 'push' = '';
+		let hold: ReturnType<typeof setTimeout>;
+		const at = (p: { x: number; y: number }, ...types: ('move' | 'down' | 'up')[]) => {
+			const box = node.getBoundingClientRect();
+			const part = (v: number) => Math.min(1, Math.max(0, v));
+			send(...types.map((type) => ({ type, x: part((p.x - box.left) / box.width), y: part((p.y - box.top) / box.height) })));
+		};
+		const point = (e: TouchEvent) => ({ x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY });
+		const drag = () => {
+			mode = 'drag';
+			at(from, 'move', 'down');
+		};
+		const listeners = {
+			touchstart(e: TouchEvent) {
+				clearTimeout(hold);
+				if (mode === 'drag') at(from, 'up');
+				from = point(e);
+				last = from.y;
+				mode = e.touches.length > 1 ? 'push' : '';
+				if (!mode) hold = setTimeout(drag, 300);
+			},
+			touchmove(e: TouchEvent) {
+				if (mode === 'push') return;
+				const p = point(e);
+				if (!mode) {
+					const [dx, dy] = [Math.abs(p.x - from.x), Math.abs(p.y - from.y)];
+					if (Math.max(dx, dy) < 8) return;
+					clearTimeout(hold);
+					if (dy > dx) mode = 'scroll';
+					else if (node.parentElement!.scrollWidth > node.parentElement!.clientWidth) return void (mode = 'push');
+					else drag();
+				}
+				e.preventDefault();
+				if (mode === 'drag') return at(p, 'move');
+				const way = ((last - p.y) * 720) / node.getBoundingClientRect().height;
+				last = p.y;
+				send({ type: 'wheel', y: Math.max(-2000, Math.min(2000, way)) });
+			},
+			touchend(e: TouchEvent) {
+				clearTimeout(hold);
+				if (mode === 'drag') at(point(e), 'move', 'up');
+				else if (!mode) at(from, 'move', 'down', 'up');
+				if (mode !== 'push') e.preventDefault();
+				mode = '';
+			},
+			touchcancel() {
+				clearTimeout(hold);
+				if (mode === 'drag') at(from, 'up');
+				mode = '';
+			}
+		};
+		for (const [name, fn] of Object.entries(listeners)) node.addEventListener(name, fn as EventListener, { passive: false });
+		return { destroy: () => clearTimeout(hold) };
+	}
+
 	function key(e: KeyboardEvent) {
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
 		if (KEYS.includes(e.key)) send({ type: 'key', text: e.key });
@@ -85,9 +148,10 @@
 	<div class="overflow-auto rounded-lg border border-border bg-surface-2">
 		{#if src}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-			<div role="application" tabindex="0" aria-label={t('Seite im Browser von Tubesy')} class="min-w-160 cursor-pointer select-none"
-				onpointerdown={(e) => (e.currentTarget.focus(), pointer(e, 'down'))} onpointerup={(e) => pointer(e, 'up')}
-				onpointermove={(e) => e.pointerType === 'mouse' && pointer(e, 'move')} onwheel={(e) => (e.preventDefault(), send({ type: 'wheel', y: Math.max(-2000, Math.min(2000, e.deltaY)) }))} onkeydown={key}>
+			<div role="application" tabindex="0" aria-label={t('Seite im Browser von Tubesy')} use:touch class="min-w-160 cursor-pointer touch-pan-x select-none"
+				onpointerdown={(e) => e.pointerType !== 'touch' && (e.currentTarget.focus(), e.currentTarget.setPointerCapture(e.pointerId), pointer(e, 'down'))}
+				onpointerup={(e) => e.pointerType !== 'touch' && pointer(e, 'up')} onpointercancel={(e) => e.pointerType !== 'touch' && pointer(e, 'up')}
+				onpointermove={(e) => e.pointerType !== 'touch' && pointer(e, 'move')} onwheel={(e) => (e.preventDefault(), send({ type: 'wheel', y: Math.max(-2000, Math.min(2000, e.deltaY)) }))} onkeydown={key}>
 				<img {src} alt="" draggable="false" class="block aspect-video w-full" />
 			</div>
 		{:else}
@@ -95,7 +159,7 @@
 		{/if}
 	</div>
 	<form class="mt-3 flex gap-2" onsubmit={sendText}>
-		<input class="input" bind:value={text} maxlength="200" autocomplete="off" placeholder={t('Text für das angeklickte Feld')} />
+		<input class="input" bind:value={text} maxlength="200" autocomplete="off" placeholder={t('Text für das angeklickte Feld')} aria-label={t('Text für das angeklickte Feld')} />
 		<button class="btn-secondary" disabled={!text}>{t('Eingeben')}</button>
 	</form>
 	{#snippet footer()}

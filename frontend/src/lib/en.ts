@@ -811,4 +811,14 @@ export const en: Record<string, string> = {
 	'Abos legen ihre Videos noch hier ab. Stelle sie zuerst um': 'Subscriptions still file their videos here. Change them first',
 	'Es laufen noch Downloads in diesen Ordner': 'Downloads into this folder are still running',
 	'Der Medienordner „{name}“ ist nicht erreichbar oder nicht beschreibbar': 'The media folder "{name}" cannot be reached or written to',
+	'Der Grund ist nicht bekannt. Versuche es noch einmal.': 'The reason is not known. Try again.',
+	'Ganze Meldung anzeigen': 'Show the whole message',
+	'Meldung kürzen': 'Shorten the message',
+	// Names for screen readers
+	'Hauptmenü': 'Main menu',
+	'Notiz': 'Note',
+	'Playlist filtern': 'Filter the playlist',
+	'Bibliothek durchsuchen': 'Search the library',
+	'Link zum Video, zur Playlist oder zum Kanal': 'Link to the video, playlist or channel',
+	'Link zum Kanal oder zur Playlist': 'Link to the channel or playlist'
 };

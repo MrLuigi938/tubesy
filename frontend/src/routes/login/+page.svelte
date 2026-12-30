@@ -59,7 +59,7 @@
 		{#if passwordLogin}
 			<div class="my-5 flex items-center gap-3 text-xs text-muted"><span class="h-px flex-1 bg-border"></span>{t('oder')}<span class="h-px flex-1 bg-border"></span></div>
 		{:else}
-			{#if error && !showPassword}<p class="mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>{/if}
+			{#if error && !showPassword}<p role="alert" class="mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>{/if}
 			{#if !showPassword}
 				<button class="mt-5 w-full text-center text-xs text-muted hover:text-text hover:underline" onclick={() => (showPassword = true)}>{t('Als Administrator mit Passwort anmelden')}</button>
 			{:else}
@@ -80,7 +80,7 @@
 		<label class="flex items-center gap-2 text-sm text-muted">
 			<input type="checkbox" bind:checked={remember} /> {t('Angemeldet bleiben')}
 		</label>
-		{#if error}<p class="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>{/if}
+		{#if error}<p role="alert" class="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>{/if}
 		<button class="btn-primary w-full" disabled={busy}>
 			{#if busy}<Icon name="loader" size={16} />{/if}{t('Anmelden')}
 		</button>

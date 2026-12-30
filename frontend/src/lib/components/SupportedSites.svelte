@@ -32,7 +32,7 @@
 </script>
 
 <details class="card mt-3 overflow-hidden" ontoggle={toggle}>
-	<summary class="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm text-muted select-none hover:text-text [&::-webkit-details-marker]:hidden">
+	<summary class="tap flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm text-muted select-none hover:text-text [&::-webkit-details-marker]:hidden">
 		<Icon name="list" size={16} />
 		<span>{t('Welche Seiten werden unterstützt?')}</span>
 		{#if sites}<span class="badge bg-surface-2">{sites.length.toLocaleString(locale())}</span>{/if}
@@ -51,11 +51,11 @@
 			<p class="text-xs font-semibold tracking-wide text-muted uppercase">{t('Alle Seiten')}</p>
 			<div class="relative ml-auto w-full max-w-56">
 				<Icon name="search" size={14} class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted" />
-				<input class="input h-8 py-1 pl-8 text-xs" placeholder={t('Seite suchen…')} bind:value={filter} />
+				<input class="input h-8 py-1 pl-8 text-xs" placeholder={t('Seite suchen…')} aria-label={t('Seite suchen…')} bind:value={filter} />
 			</div>
 		</div>
 		{#if error}
-			<p class="mt-3 text-sm text-danger">{error}</p>
+			<p role="alert" class="mt-3 text-sm text-danger">{error}</p>
 		{:else if !sites}
 			<div class="flex justify-center py-6 text-muted"><Icon name="loader" /></div>
 		{:else if !shown.length}

@@ -77,7 +77,7 @@
 				<span class="label">{t('Passwort wiederholen')}</span>
 				<input class="input" type="password" bind:value={confirm} autocomplete="new-password" required />
 			</label>
-			{#if error}<p class="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>{/if}
+			{#if error}<p role="alert" class="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>{/if}
 			<button class="btn-primary w-full" disabled={busy}>
 				{#if busy}<Icon name="loader" size={16} />{/if}{t('Registrieren')}
 			</button>

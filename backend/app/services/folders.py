@@ -73,7 +73,9 @@ def _day(d: Download) -> date:
     try:
         return datetime.strptime(d.upload_date or "", "%Y%m%d").date()
     except ValueError:
-        return (d.finished_at or d.created_at or datetime.now(timezone.utc)).date()
+        # Stored in UTC; just after midnight that would still be yesterday.
+        when = d.finished_at or d.created_at or datetime.now(timezone.utc)
+        return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).astimezone().date()
 
 
 def series_name(d: Download) -> str:

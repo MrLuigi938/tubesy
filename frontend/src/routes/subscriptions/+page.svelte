@@ -155,7 +155,7 @@
 	<div class="mt-4 flex flex-col gap-2 sm:flex-row">
 		<div class="relative flex-1">
 			<Icon name="rss" size={16} class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-			<input class="input pl-9" type="url" required bind:value={url} placeholder={t('https://www.youtube.com/@kanal')} />
+			<input class="input pl-9" type="url" required bind:value={url} placeholder={t('https://www.youtube.com/@kanal')} aria-label={t('Link zum Kanal oder zur Playlist')} />
 		</div>
 		<button class="btn-primary" disabled={busy === 'new' || !url.trim()}>
 			{#if busy === 'new'}<Icon name="loader" size={16} />{t('Wird geprüft…')}{:else}<Icon name="plus" size={16} />{t('Abonnieren')}{/if}
@@ -200,13 +200,13 @@
 	{:else}
 		<div class="space-y-3">
 			{#each subs as sub (sub.id)}
-				<article class="card flex flex-col gap-3 p-3 sm:flex-row {sub.enabled ? '' : 'opacity-60'}">
-					<Thumb src={sub.hidden ? null : sub.thumbnail} masked={sub.hidden} class="aspect-video w-full self-start sm:w-40" />
+				<article class="card flex flex-col gap-3 p-3 sm:flex-row">
+					<Thumb src={sub.hidden ? null : sub.thumbnail} masked={sub.hidden} class="aspect-video w-full self-start sm:w-40 {sub.enabled ? '' : 'opacity-50 grayscale'}" />
 					<div class="min-w-0 flex-1">
-						<div class="flex items-start gap-2">
-							<div class="min-w-0 flex-1">
-								<p class="truncate font-medium">{sub.title}</p>
-								<a class="block truncate text-xs text-muted hover:text-accent" href={sub.url} target="_blank" rel="noopener noreferrer">{sub.url}</a>
+						<div class="flex flex-wrap items-start gap-2">
+							<div class="min-w-0 flex-1 basis-60">
+								<p class="line-clamp-2 font-medium sm:line-clamp-1 {sub.enabled ? '' : 'text-muted'}" title={sub.title}>{sub.title}</p>
+								<a class="block truncate py-1 text-xs text-muted hover:text-accent" href={sub.url} target="_blank" rel="noopener noreferrer">{sub.url}</a>
 							</div>
 							{#if !sub.enabled}<span class="badge bg-surface-2 text-muted">{t('Pausiert')}</span>{/if}
 							{#if isFiltered(sub.filters)}<span class="badge bg-surface-2 text-muted">{t('Gefiltert')}</span>{/if}

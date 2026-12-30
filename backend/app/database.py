@@ -2,12 +2,16 @@ from collections.abc import Iterator
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from . import config
 
+# No pool for SQLite: opening the file costs next to nothing, while a pool of 15
+# connections brings the server to a standstill. With enough requests at once all
+# worker threads wait for a connection, and nobody is left to give one back.
 engine = create_engine(
     config.DATABASE_URL,
-    connect_args={"check_same_thread": False} if config.DATABASE_URL.startswith("sqlite") else {},
+    **({"connect_args": {"check_same_thread": False}, "poolclass": NullPool} if config.DATABASE_URL.startswith("sqlite") else {}),
 )
 
 if config.DATABASE_URL.startswith("sqlite"):

@@ -209,10 +209,10 @@
 <div class="mb-5 flex flex-col gap-2 sm:flex-row">
 	<div class="relative flex-1">
 		<Icon name="search" size={16} class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-		<input class="input pl-9" placeholder={playlist != null ? t('In dieser Playlist suchen…') : standalone ? t('Titel oder Kanal suchen…') : t('Titel, Kanal oder Playlist suchen…')} bind:value={q} oninput={onSearch} />
+		<input class="input pl-9" placeholder={playlist != null ? t('In dieser Playlist suchen…') : standalone ? t('Titel oder Kanal suchen…') : t('Titel, Kanal oder Playlist suchen…')} aria-label={t('Bibliothek durchsuchen')} bind:value={q} oninput={onSearch} />
 	</div>
 	{#if admin}
-		<select class="input sm:w-56" bind:value={userId} onchange={() => load()}>
+		<select class="input sm:w-56" aria-label={t('Benutzer')} bind:value={userId} onchange={() => load()}>
 			<option value="">{t('Alle Benutzer')}</option>
 			{#each users as u (u.id)}<option value={u.id}>{u.username}</option>{/each}
 		</select>
@@ -276,12 +276,14 @@
 			{@const d = shown(raw)}
 			{@const veiled = masked(raw)}
 			{@const isSelected = selected.has(d.id)}
+			{@const name = veiled ? t('Ausgeblendetes Video') : d.title || d.url}
 			<article class="card group relative flex flex-col overflow-hidden {isSelected ? 'ring-2 ring-accent' : ''}">
 				<button
 					class="relative block aspect-video w-full bg-surface-2 text-left disabled:cursor-default"
 					onclick={() => (selecting ? toggle(d.id) : play(d))}
 					disabled={!selecting && d.status !== 'completed'}
-					aria-label={selecting ? t('Auswählen') : t('Abspielen')}
+					aria-label="{selecting ? t('Auswählen') : t('Abspielen')}: {name}"
+					aria-pressed={selecting ? isSelected : undefined}
 				>
 					<Thumb src={d.thumbnail} mode={d.mode} masked={veiled} class="size-full rounded-none" />
 					{#if selecting}
@@ -289,7 +291,7 @@
 							{#if isSelected}<Icon name="check" size={14} />{/if}
 						</span>
 					{:else if d.status === 'completed'}
-						<span class="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition group-hover:bg-black/35 group-hover:opacity-100">
+						<span class="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition group-focus-within:opacity-100 group-hover:bg-black/35 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
 							<span class="flex size-12 items-center justify-center rounded-full bg-white/90 text-black"><Icon name="play" size={20} /></span>
 						</span>
 					{/if}
@@ -309,26 +311,26 @@
 				<div class="flex flex-1 flex-col p-3">
 					{#if veiled}
 						<p class="text-sm font-medium text-muted">{t('Ausgeblendetes Video')}</p>
-						<button class="mt-1 self-start text-xs font-medium text-accent hover:underline" onclick={() => run(() => reveal(d.id))}>
+						<button class="tap mt-1 self-start py-1 text-xs font-medium text-accent hover:underline" onclick={() => run(() => reveal(d.id))}>
 							{t('Antippen zum Anzeigen')}
 						</button>
 					{:else}
-						<p class="line-clamp-2 text-sm font-medium" title={d.title}>
-							{#if playlist != null && d.playlist_index}<span class="mr-1 text-muted tabular-nums">{d.playlist_index}.</span>{/if}{d.title}
+						<p class="line-clamp-2 text-sm font-medium" title={name}>
+							{#if playlist != null && d.playlist_index}<span class="mr-1 text-muted tabular-nums">{d.playlist_index}.</span>{/if}{name}
 						</p>
 						<p class="mt-1 truncate text-xs text-muted">
 							{#if admin && d.username}<span class="font-medium text-text">@{d.username}</span> · {/if}{d.uploader ?? ''}
 						</p>
 						{#if d.playlist_title && playlist == null}
-							<p class="mt-1 flex items-center gap-1 truncate text-xs text-muted"><Icon name="folder" size={12} />{d.playlist_title}</p>
+							<p class="mt-1 flex items-center gap-1 text-xs text-muted"><Icon name="folder" size={12} class="shrink-0" /><span class="truncate">{d.playlist_title}</span></p>
 						{/if}
 					{/if}
-					<div class="mt-auto flex items-center gap-1 pt-3">
+					<div class="mt-auto flex flex-wrap items-center gap-1 pt-3">
 						{#if admin}<StatusBadge status={d.status} />{/if}
 						<span class="text-xs text-muted">{d.status === 'completed' ? `${bytes(d.file_size)} · ${date(d.finished_at)}` : ''}</span>
-						<span class="ml-auto"></span>
 						{#if !selecting}
-							<button class="btn-icon" title={d.hidden ? t('Einblenden') : t('Ausblenden')} disabled={busy} onclick={() => setHidden(d, !d.hidden)}>
+							<div class="ml-auto flex">
+							<button class="btn-icon" title={d.hidden ? t('Einblenden') : t('Ausblenden')} aria-label="{d.hidden ? t('Einblenden') : t('Ausblenden')}: {name}" disabled={busy} onclick={() => setHidden(d, !d.hidden)}>
 								<Icon name={d.hidden ? 'eye' : 'eye-off'} size={16} />
 							</button>
 							{#if d.status === 'completed'}
@@ -336,6 +338,7 @@
 									class="btn-icon {d.protected ? 'text-ok' : ''}"
 									aria-pressed={d.protected}
 									title={d.protected ? t('Geschützt – wird nie automatisch gelöscht') : t('Vor dem Aufräumen schützen')}
+									aria-label="{t('Vor dem Aufräumen schützen')}: {name}"
 									disabled={busy}
 									onclick={() => setProtected(d, !d.protected)}
 								>
@@ -343,14 +346,15 @@
 								</button>
 							{/if}
 							{#if !veiled}
-								<a class="btn-icon" href={d.url} target="_blank" rel="noopener noreferrer" title={t('Original öffnen')}><Icon name="external" size={16} /></a>
+								<a class="btn-icon" href={d.url} target="_blank" rel="noopener noreferrer" title={t('Original öffnen')} aria-label="{t('Original öffnen')}: {name}"><Icon name="external" size={16} /></a>
 							{/if}
 							{#if d.status === 'completed'}
-								<a class="btn-icon" href="/api/downloads/{d.id}/file" title={t('Herunterladen')}><Icon name="download" size={16} /></a>
+								<a class="btn-icon" href="/api/downloads/{d.id}/file" title={t('Herunterladen')} aria-label="{t('Herunterladen')}: {name}"><Icon name="download" size={16} /></a>
 							{/if}
-							<button class="btn-icon hover:text-danger" title={t('Löschen')} onclick={() => askDelete(d)} disabled={d.status === 'downloading' || d.status === 'processing'}>
+							<button class="btn-icon hover:text-danger" title={t('Löschen')} aria-label="{t('Löschen')}: {name}" onclick={() => askDelete(d)} disabled={d.status === 'downloading' || d.status === 'processing'}>
 								<Icon name="trash" size={16} />
 							</button>
+							</div>
 						{/if}
 					</div>
 				</div>

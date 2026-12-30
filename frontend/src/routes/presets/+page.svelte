@@ -113,12 +113,12 @@
 			</ul>
 			<div class="mt-auto flex items-center gap-1 pt-4">
 				{#if !isDefault}
-					<button class="btn-ghost h-8 px-2.5 py-1 text-xs" onclick={() => makeDefault(p)}><Icon name="star" size={14} />{t('Als Standard')}</button>
+					<button class="btn-ghost h-9 px-2.5 py-1 text-xs" onclick={() => makeDefault(p)}><Icon name="star" size={14} />{t('Als Standard')}</button>
 				{/if}
 				<span class="ml-auto"></span>
 				{#if !p.is_global || isAdmin}
-					<button class="btn-icon" title={t('Bearbeiten')} onclick={() => edit(p)}><Icon name="edit" size={16} /></button>
-					<button class="btn-icon hover:text-danger" title={t('Löschen')} onclick={() => remove(p)}><Icon name="trash" size={16} /></button>
+					<button class="btn-icon" title={t('Bearbeiten')} aria-label="{t('Bearbeiten')}: {p.name}" onclick={() => edit(p)}><Icon name="edit" size={16} /></button>
+					<button class="btn-icon hover:text-danger" title={t('Löschen')} aria-label="{t('Löschen')}: {p.name}" onclick={() => remove(p)}><Icon name="trash" size={16} /></button>
 				{/if}
 			</div>
 		</div>

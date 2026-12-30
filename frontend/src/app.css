@@ -7,10 +7,11 @@
 	--surface: #ffffff;
 	--surface-2: #f0f2f5;
 	--border: #e2e5ea;
+	--field: #868d99;
 	--text: #14161a;
 	--muted: #5d6470;
-	--accent: #d93a40;
-	--accent-hover: #c22f35;
+	--accent: #c42e34;
+	--accent-hover: #ad262c;
 	--accent-strong: #d93a40;
 	--accent-strong-hover: #c22f35;
 	--accent-soft: #fdecec;
@@ -20,48 +21,25 @@
 	--warn-soft: #fdf3e1;
 	--danger: #c9302c;
 	--danger-soft: #fdeceb;
-	--info: #2f6fe0;
+	--info: #2460cc;
 	--info-soft: #e8f0fd;
 	color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme='light']) {
-		--bg: #0f1115;
-		--surface: #171a20;
-		--surface-2: #1f232b;
-		--border: #2a2f39;
-		--text: #e9ebef;
-		--muted: #98a0ad;
-		--accent: #ef5359;
-		--accent-hover: #f46b70;
-		--accent-strong: #d93a40;
-		--accent-strong-hover: #c22f35;
-		--accent-soft: #3a1c1f;
-		--ok: #3fc483;
-		--ok-soft: #13301f;
-		--warn: #f0a83a;
-		--warn-soft: #34270f;
-		--danger: #f0605b;
-		--danger-soft: #3a1b1a;
-		--info: #6c9dff;
-		--info-soft: #18263f;
-		color-scheme: dark;
-	}
-}
-
+/* app.html always sets data-theme, from the choice or from the system. */
 :root[data-theme='dark'] {
 	--bg: #0f1115;
 	--surface: #171a20;
 	--surface-2: #1f232b;
 	--border: #2a2f39;
+	--field: #6a7280;
 	--text: #e9ebef;
 	--muted: #98a0ad;
 	--accent: #ef5359;
 	--accent-hover: #f46b70;
 	--accent-strong: #d93a40;
 	--accent-strong-hover: #c22f35;
-	--accent-soft: #3a1c1f;
+	--accent-soft: #33191c;
 	--ok: #3fc483;
 	--ok-soft: #13301f;
 	--warn: #f0a83a;
@@ -78,6 +56,7 @@
 	--color-surface: var(--surface);
 	--color-surface-2: var(--surface-2);
 	--color-border: var(--border);
+	--color-field: var(--field);
 	--color-text: var(--text);
 	--color-muted: var(--muted);
 	--color-accent: var(--accent);
@@ -90,10 +69,16 @@
 	--color-warn: var(--warn);
 	--color-warn-soft: var(--warn-soft);
 	--color-danger: var(--danger);
+	--color-danger-strong: #c9302c;
 	--color-danger-soft: var(--danger-soft);
 	--color-info: var(--info);
 	--color-info-soft: var(--info-soft);
-	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+html {
+	/* Whatever gets the focus must not end up under the header. */
+	scroll-padding-top: 5rem;
 }
 
 html,
@@ -102,35 +87,76 @@ body {
 	color: var(--text);
 	font-family: var(--font-sans);
 	-webkit-font-smoothing: antialiased;
+	overflow-wrap: break-word;
+}
+
+@layer base {
+	/* A column may get narrower than its content. Without this one long path or
+	   title pushes everything next to it out of the picture. */
+	.grid > * {
+		min-width: 0;
+	}
+	input[type='checkbox'],
+	input[type='radio'] {
+		width: 1rem;
+		height: 1rem;
+		flex-shrink: 0;
+	}
+	summary {
+		padding-block: 0.25rem;
+	}
+	@media (pointer: coarse) {
+		summary {
+			padding-block: 0.75rem;
+		}
+		label:has(> input[type='checkbox'], > input[type='radio']) {
+			min-height: 2.75rem;
+		}
+	}
 }
 
 @utility card {
 	@apply rounded-xl border border-border bg-surface;
 }
 @utility btn {
-	@apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+	@apply inline-flex items-center justify-center gap-2 rounded-lg border border-transparent px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+	@media (pointer: coarse) {
+		min-height: 2.75rem;
+	}
+}
+/* Everything a finger has to hit that is not a button by itself. */
+@utility tap {
+	@media (pointer: coarse) {
+		display: inline-flex;
+		align-items: center;
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+	}
 }
 @utility btn-primary {
 	@apply btn bg-accent-strong text-white hover:bg-accent-strong-hover;
 }
 @utility btn-secondary {
-	@apply btn border border-border bg-surface hover:bg-surface-2;
+	@apply btn border-border bg-surface hover:bg-surface-2;
 }
 @utility btn-ghost {
 	@apply btn text-muted hover:bg-surface-2 hover:text-text;
 }
 @utility btn-danger {
-	@apply btn bg-danger text-white hover:opacity-90;
+	@apply btn bg-danger-strong text-white hover:opacity-90;
 }
 @utility btn-icon {
-	@apply relative inline-flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-40;
+	@apply relative inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-40;
 	/* A finger needs more than the visible 36 px. */
 	@media (pointer: coarse) {
-		@apply size-10;
+		@apply size-11;
 	}
 }
 @utility input {
-	@apply w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none;
+	@apply w-full rounded-lg border border-field bg-surface px-3 py-2 text-sm text-text placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none;
+	@media (pointer: coarse) {
+		min-height: 2.75rem;
+	}
 }
 @utility label {
 	@apply mb-1.5 block text-sm font-medium;
@@ -139,7 +165,7 @@ body {
 	@apply mt-1 block text-xs font-normal text-muted;
 }
 @utility badge {
-	@apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium;
+	@apply inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap;
 }
 @utility table-wrap {
 	@apply overflow-x-auto;
@@ -147,10 +173,10 @@ body {
 		@apply w-full text-left text-sm;
 	}
 	& th {
-		@apply border-b border-border px-4 py-2.5 text-xs font-semibold tracking-wide text-muted uppercase;
+		@apply border-b border-border px-2.5 py-2.5 text-xs sm:px-4 font-semibold tracking-wide text-muted uppercase;
 	}
 	& td {
-		@apply border-b border-border px-4 py-3 align-middle;
+		@apply border-b border-border px-2.5 py-3 align-middle sm:px-4;
 	}
 	& tr:last-child td {
 		@apply border-b-0;
@@ -159,4 +185,13 @@ body {
 
 input[type='checkbox'] {
 	accent-color: var(--accent);
+}
+
+/* Swagger UI only knows a light theme: turned around in the dark one, hues kept. */
+[data-theme='dark'] .api-docs {
+	filter: invert(0.91) hue-rotate(180deg);
+}
+/* Code boxes are dark anyway: turned around twice, they stay as they are. */
+[data-theme='dark'] .api-docs .microlight {
+	filter: invert(1) hue-rotate(180deg);
 }

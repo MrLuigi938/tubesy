@@ -2,6 +2,26 @@
 
 All notable changes to Tubesy. Versions follow [semantic versioning](https://semver.org/).
 
+## [1.2.1]
+
+Every page and dialog was checked at twelve widths in both languages.
+
+- The download button was cut off after checking a playlist, on every screen size
+- Settings: one long folder path squeezed the whole form to a narrow strip
+- The server stood still when many tabs or devices asked at the same time: all workers waited for a database connection
+- Tablets: the menu no longer pushes *Sign out* out of the picture; narrow windows get the menu button
+- Phones: titles in the queue are readable (two lines, buttons below), invitations, playlists, users and the administration tabs fit the screen
+- Long titles without spaces, long names and paths wrap instead of running out of their box
+- Buttons next to each other are equally high, better contrast in both themes: placeholders, frames of input fields, paused subscriptions, locked users
+- Screen readers: errors are read out, buttons name their video, selections and tabs tell their state; the library tabs work with the arrow keys
+- Queue: long errors can be unfolded, percentages follow the language, long names stay inside the card, titles from right to left read correctly
+- Every page has its own title in the browser tab
+- Touch: larger buttons, the play sign is visible, and the *Are you human?* window understands tapping, scrolling and dragging
+- Error messages stay longer, can be closed, and appear inside an open dialog instead of behind it
+- The interface is sent compressed: about a third of the data
+- The API documentation follows the dark theme
+- Videos without a date got yesterday's date in media folders when they finished shortly after midnight
+
 ## [1.2.0]
 
 Media folders, single sign-on and a much better *Download anyway*. The [release notes](docs/releases/1.2.0.md) explain it in detail.
