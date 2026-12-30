@@ -70,7 +70,9 @@ def client():
     from fastapi.testclient import TestClient
 
     from app.main import app
+    from app.services import browser
 
+    browser.WAIT = 12  # pages that never show a video: no need to watch them for long here
     with TestClient(app, headers={"X-Requested-With": "Tubesy"}) as c:
         yield c
 

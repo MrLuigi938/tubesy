@@ -2,6 +2,50 @@
 
 All notable changes to Tubesy. Versions follow [semantic versioning](https://semver.org/).
 
+## [1.2.0]
+
+Media folders, single sign-on and a much better *Download anyway*. The [release notes](docs/releases/1.2.0.md) explain it in detail.
+
+**New**
+
+- Single sign-on with OpenID Connect: Authentik, Authelia, Keycloak, Pocket ID, Zitadel, Google, Microsoft and others, with automatic accounts, allowed groups and an administrator group; existing accounts are linked by their owner under Account. Signing in with a password can be switched off for users.
+- Download anyway finds far more: adverts before the film are fast-forwarded instead of downloaded, cookie banners declined, streams without a telling name or type recognized by content, nested and late players started, and the headers the player sent are passed on. Embedded players of sites yt-dlp knows are used, too. DRM, human checks and logins are named as the reason instead of "no video found".
+- Own cookies (cookies.txt) per user for sites that need a login (#2).
+- Failed downloads are tried again on their own when it makes sense; premieres are waited for.
+- yt-dlp updates itself daily, not only on start.
+- Videos can be protected from every clean-up.
+- The check tells which videos you already have.
+- When a page asks whether you are human, Tubesy shows it to you in a window; after you have answered the check yourself, the download goes on. Tubesy never clicks such a check.
+- Download only a part of a video (start and end), and pick a format per video (#5).
+- Subscriptions can be filtered by title and length and leave out Shorts and live streams.
+- Media servers: .nfo and thumbnail next to the video, folder layouts per channel or as a series, and Jellyfin, Emby or Plex look for new videos after a download (#4).
+- Media folders: finished downloads are moved to the series, movie, video or music folder of your media server and named the way it expects. Chosen per download or subscription, or later in the library.
+- Subscriptions can start with everything that is in a playlist already.
+- Podcast feed with your audio downloads.
+- Bookmark button that sends the current page to Tubesy.
+- Backup and restore under Admin → Settings (#6).
+- Cookies, client secrets and media server keys are encrypted in the database (#2).
+
+**Fixed**
+
+- Broken connections are tried again with pauses, and an unreachable page is no longer called a page without a video.
+- Subscribed YouTube playlists with more than 50 videos: new ones at the end of the list were never noticed.
+- A new subscription counted the videos of a deleted one as its own.
+- All times were shown one or two hours off outside of UTC.
+- Subtitles next to a video are deleted along with it.
+- Users who were online could not be blocked or deleted, nor get a new password (error 500).
+- Canceling a live stream left ffmpeg running, which kept downloading and held the slot.
+- The same video in another quality was not downloaded, and deleting one entry removed the file of both.
+- Files kept on disk after removing the entry no longer escape the quota; they can be deleted under Account.
+- Blocked users no longer download anything, neither from the queue nor through subscriptions.
+- A ZIP goes on when one file is missing and names it; other errors break the transfer off visibly.
+- Administrators no longer see the downloads of others in their own queue and library.
+- The API documentation was a blank page; it now comes from Tubesy itself.
+- Error messages of hidden videos no longer give away the video.
+- Lists are refreshed after the live connection was interrupted.
+- Redirects and frames are checked for local addresses as well.
+- Better contrast of buttons and labels, larger touch targets.
+
 ## [1.1.1]
 
 - Download anyway really forces it: if yt-dlp does not know the page, a headless Chromium (part of the image) opens it, starts the player and catches the stream it loads – also for videos put together by JavaScript; the page source (video tags, og:video, stream addresses, iframes) is searched as well; the file is named after the page

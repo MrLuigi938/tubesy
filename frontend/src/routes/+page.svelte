@@ -4,11 +4,12 @@
 	import { api, errorText } from '#lib/api.ts';
 	import DownloadCard from '#lib/components/DownloadCard.svelte';
 	import SupportedSites from '#lib/components/SupportedSites.svelte';
+	import TargetPicker from '#lib/components/TargetPicker.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Thumb from '#lib/components/Thumb.svelte';
 	import { masked, reveal, shown } from '#lib/hidden.svelte.ts';
-	import { duration } from '#lib/format.ts';
-	import { applyEvent, subscribe } from '#lib/live.svelte.ts';
+	import { bytes, duration } from '#lib/format.ts';
+	import { applyEvent, onResync, subscribe } from '#lib/live.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import type { Download, Preset, ProbeResult } from '#lib/types.ts';
@@ -30,6 +31,20 @@
 	let presets = $state<Preset[]>([]);
 	let presetId = $state<number | null>(null);
 	let submitting = $state(false);
+	// Only a part of a single video, or one of the formats the site offers.
+	let from = $state('');
+	let to = $state('');
+	let formatId = $state('');
+	let folderId = $state<number | null>(null);
+	let series = $state('');
+
+	/** "1:02:03", "2:30" or "45" in seconds; null when empty, NaN when it is no time. */
+	function seconds(text: string): number | null {
+		const value = text.trim().replace(',', '.');
+		if (!value) return null;
+		if (!/^(\d+:){0,2}\d+(\.\d+)?$/.test(value)) return NaN;
+		return value.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+	}
 
 	let queue = $state<Download[]>([]);
 	let recent = $state<Download[]>([]);
@@ -38,6 +53,7 @@
 	const activeCount = $derived(queue.filter((d) => d.status !== 'failed' && d.status !== 'canceled').length);
 	const finishedCount = $derived(queue.length - activeCount);
 	const entries = $derived(result?.entries ?? []);
+	const knownCount = $derived(entries.filter((e) => e.known).length);
 	const visibleEntries = $derived(
 		filter ? entries.filter((e) => e.title.toLowerCase().includes(filter.toLowerCase())) : entries
 	);
@@ -45,7 +61,8 @@
 	onMount(() => {
 		load();
 		const unsub = subscribe((e) => {
-			queue = applyEvent(queue, e, (d) => QUEUE.has(d.status));
+			// Administrators also hear about the downloads of others.
+			queue = applyEvent(queue, e, (d) => QUEUE.has(d.status) && d.user_id === session.user?.id);
 			if (e.event === 'download' && e.data.status === 'completed' && e.data.user_id === session.user?.id) {
 				recent = [e.data, ...recent.filter((d) => d.id !== e.data.id)].slice(0, 6);
 			}
@@ -58,10 +75,24 @@
 			url = match[0];
 			probe();
 		}
-		return unsub;
+		const unsync = onResync(load);
+		return () => {
+			unsub();
+			unsync();
+		};
 	});
 
 	async function load() {
+		try {
+			await fetchLists();
+		} catch (err) {
+			toast(errorText(err), 'error');
+		} finally {
+			loaded = true;
+		}
+	}
+
+	async function fetchLists() {
 		const [p, q, r] = await Promise.all([
 			api.get<{ items: Preset[] }>('/api/presets'),
 			api.get<{ items: Download[] }>('/api/downloads?view=queue&limit=500'),
@@ -69,10 +100,10 @@
 		]);
 		presets = p.items;
 		const preferred = session.user?.default_preset_id;
-		presetId = presets.find((x) => x.id === preferred)?.id ?? presets[0]?.id ?? null;
+		// Keep what was picked when the lists are only refreshed.
+		presetId = presets.find((x) => x.id === presetId)?.id ?? presets.find((x) => x.id === preferred)?.id ?? presets[0]?.id ?? null;
 		queue = q.items;
 		recent = r.items;
-		loaded = true;
 	}
 
 	async function probe(e?: SubmitEvent) {
@@ -81,10 +112,14 @@
 		probing = true;
 		probeError = '';
 		result = null;
-		filter = '';
+		filter = from = to = formatId = series = '';
+		folderId = null; // a media folder is picked for each download anew
 		try {
 			result = await api.post<ProbeResult>('/api/probe', { url: url.trim() });
-			selected = new Set((result.entries ?? []).map((x) => x.index));
+			// Pasting a playlist again is usually about its new videos.
+			const all = result.entries ?? [];
+			const fresh = all.filter((x) => !x.known);
+			selected = new Set((fresh.length ? fresh : all).map((x) => x.index));
 			hideIt = !!session.user?.auto_hide_adult && (result.age_limit ?? 0) >= 18;
 		} catch (err) {
 			probeError = errorText(err);
@@ -126,6 +161,8 @@
 					}
 				];
 		if (!items.length) return;
+		const [start, end] = isList ? [null, null] : [seconds(from), seconds(to)];
+		if (Number.isNaN(start) || Number.isNaN(end)) return toast(t('Bitte Zeiten wie 1:30 oder 1:02:03 angeben'), 'error');
 		submitting = true;
 		try {
 			await api.post('/api/downloads', {
@@ -133,7 +170,12 @@
 				items,
 				playlist_title: isList ? result.title : null,
 				own_folder: ownFolder,
-				hidden: hideIt
+				hidden: hideIt,
+				start,
+				end,
+				format_id: isList ? null : formatId || null,
+				folder_id: folderId,
+				series: series || null
 			});
 			toast(items.length === 1 ? t('Zur Warteschlange hinzugefügt') : t('{n} Videos zur Warteschlange hinzugefügt', { n: items.length }));
 			result = null;
@@ -151,7 +193,7 @@
 		if (presetId == null || !url.trim()) return;
 		forcing = true;
 		try {
-			await api.post('/api/downloads', { preset_id: presetId, items: [{ url: url.trim() }], hidden: hideIt, force: true });
+			await api.post('/api/downloads', { preset_id: presetId, items: [{ url: url.trim() }], hidden: hideIt, force: true, folder_id: folderId });
 			toast(t('Zur Warteschlange hinzugefügt – Tubesy sucht notfalls selbst nach dem Video auf der Seite.'));
 			probeError = '';
 			url = '';
@@ -224,6 +266,11 @@
 					<p class="mt-0.5 text-sm text-muted">
 						{result.uploader ?? ''}{#if result.duration}{result.uploader ? ' · ' : ''}{duration(result.duration)}{/if}
 					</p>
+					{#if result.known}
+						<p class="mt-2 flex items-center gap-1.5 text-sm text-warn"><Icon name="check" size={14} />{t('Dieses Video hast du schon. Ein weiterer Download wird als eigene Datei gespeichert.')}</p>
+					{:else if knownCount}
+						<p class="mt-2 flex items-center gap-1.5 text-sm text-muted"><Icon name="check" size={14} />{t('{n} davon hast du schon.', { n: knownCount })}</p>
+					{/if}
 				</div>
 			</div>
 
@@ -241,7 +288,8 @@
 								<label class="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-2">
 									<input type="checkbox" checked={selected.has(entry.index)} onchange={() => toggle(entry.index)} />
 									<span class="w-8 text-right text-xs text-muted tabular-nums">{entry.index}</span>
-									<span class="min-w-0 flex-1 truncate text-sm">{entry.title}</span>
+									<span class="min-w-0 flex-1 truncate text-sm {entry.known ? 'text-muted' : ''}">{entry.title}</span>
+									{#if entry.known}<span class="badge bg-surface-2 text-muted">{t('schon da')}</span>{/if}
 									<span class="text-xs text-muted tabular-nums">{duration(entry.duration)}</span>
 								</label>
 							</li>
@@ -249,6 +297,29 @@
 					</ul>
 				</div>
 			{/if}
+
+			{#if result.type !== 'playlist'}
+				<details class="border-t border-border px-4 py-3 text-sm">
+					<summary class="cursor-pointer font-medium text-muted hover:text-text">{t('Ausschnitt oder Format wählen')}{from || to || formatId ? ' ●' : ''}</summary>
+					<div class="mt-3 grid gap-3 sm:grid-cols-4">
+						<label><span class="label text-xs">{t('Von')}</span><input class="input" bind:value={from} placeholder="0:00" inputmode="numeric" /></label>
+						<label><span class="label text-xs">{t('Bis')}</span><input class="input" bind:value={to} placeholder={result.duration ? duration(result.duration) : t('Ende')} inputmode="numeric" /></label>
+						{#if result.formats?.length && presets.find((p) => p.id === presetId)?.options.mode !== 'audio'}
+							<label class="sm:col-span-2"><span class="label text-xs">{t('Format')}</span>
+								<select class="input" bind:value={formatId}>
+									<option value="">{t('wie im Preset')}</option>
+									{#each result.formats as f (f.id)}<option value={f.id}>{f.height}p{f.fps && f.fps > 30 ? f.fps : ''} · {f.codec} · {f.ext}{f.size ? ` · ${bytes(f.size)}` : ''}</option>{/each}
+								</select>
+							</label>
+						{/if}
+					</div>
+					<p class="hint mt-2">{t('Ein Ausschnitt wird neu kodiert, damit er genau dort beginnt. Das dauert etwas länger.')}</p>
+				</details>
+			{/if}
+
+			<div class="grid gap-3 border-t border-border px-4 py-3 empty:hidden sm:grid-cols-2">
+				<TargetPicker bind:folderId bind:series seriesHint={(result.type === 'playlist' ? result.title : result.uploader) ?? ''} />
+			</div>
 
 			<div class="flex flex-col gap-3 border-t border-border bg-surface-2/50 px-4 py-3 sm:flex-row sm:items-center">
 				<label class="flex items-center gap-2 text-sm">

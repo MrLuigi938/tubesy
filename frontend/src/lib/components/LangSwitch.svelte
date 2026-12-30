@@ -8,7 +8,7 @@
 	{#each [['de', 'Deutsch'], ['en', 'English']] as [code, name] (code)}
 		<button
 			type="button"
-			class="px-2.5 py-1 font-medium transition-colors {i18n.lang === code ? 'bg-accent text-white' : 'text-muted hover:text-text'}"
+			class="px-2.5 py-1 font-medium transition-colors {i18n.lang === code ? 'bg-accent-strong text-white' : 'text-muted hover:text-text'}"
 			aria-pressed={i18n.lang === code}
 			onclick={() => setLang(code)}>{name}</button
 		>

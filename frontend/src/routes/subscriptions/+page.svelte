@@ -8,7 +8,9 @@
 	import { relative } from '#lib/format.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
-	import type { Preset, Subscription } from '#lib/types.ts';
+	import TargetPicker from '#lib/components/TargetPicker.svelte';
+	import SubscriptionFilters from '#lib/components/SubscriptionFilters.svelte';
+	import type { Preset, Subscription, SubscriptionFilters as Filters } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 
 	const INTERVALS: [number, string][] = [
@@ -33,6 +35,11 @@
 	let ownFolder = $state(true);
 	let hidden = $state(false);
 	let backfill = $state(0);
+	let folderId = $state<number | null>(null);
+	let series = $state('');
+	const noFilters = (): Filters => ({ include: '', exclude: '', min_minutes: null, max_minutes: null, skip_shorts: false, skip_live: false });
+	let filters = $state(noFilters());
+	const isFiltered = (f: Filters) => Object.values(f).some(Boolean);
 
 	let editing = $state<Subscription | null>(null);
 	let editOpen = $state(false);
@@ -67,8 +74,14 @@
 				interval_hours: interval,
 				own_folder: ownFolder,
 				hidden,
-				backfill
+				backfill,
+				filters,
+				folder_id: folderId,
+				series: series || null
 			});
+			filters = noFilters();
+			series = '';
+			folderId = null;
 			subs = [sub, ...subs];
 			url = '';
 			toast(sub.queued ? t('Abo angelegt – {n} Videos werden geladen', { n: sub.queued }) : t('Abo angelegt – ab jetzt kommen neue Videos von selbst'));
@@ -99,7 +112,7 @@
 	const toggle = (sub: Subscription) => act(sub, () => api.patch<Subscription>(`/api/subscriptions/${sub.id}`, { enabled: !sub.enabled }));
 
 	function openEdit(sub: Subscription) {
-		editing = { ...sub };
+		editing = { ...sub, series: sub.series ?? '', filters: { ...sub.filters } };
 		editOpen = true;
 	}
 
@@ -111,10 +124,12 @@
 				preset_id: e.preset_id,
 				interval_hours: e.interval_hours,
 				own_folder: e.own_folder,
-				hidden: e.hidden
-			}), () => t('Gespeichert')
+				hidden: e.hidden,
+				filters: e.filters,
+				folder_id: e.folder_id,
+				series: e.series || null
+			}), () => ((editOpen = false), t('Gespeichert'))
 		);
-		editOpen = false;
 	}
 
 	async function confirmDelete() {
@@ -132,7 +147,7 @@
 
 <div class="mb-6">
 	<h1 class="text-2xl font-semibold tracking-tight">{t('Abos')}</h1>
-	<p class="mt-1 text-sm text-muted">{t('Kanäle und Playlists, deren neue Videos Tubesy von selbst herunterlädt.')}</p>
+	<p class="mt-1 text-sm text-muted">{t('Tubesy überwacht Kanäle und Playlists und lädt neue Videos von selbst herunter.')}</p>
 </div>
 
 <form class="card p-5" onsubmit={create}>
@@ -157,13 +172,19 @@
 			<select class="input" bind:value={backfill}>
 				<option value={0}>{t('nichts – nur neue Videos')}</option>
 				{#each [3, 5, 10, 25] as n (n)}<option value={n}>{t('die neuesten {n}', { n })}</option>{/each}
+				<option value={5000}>{t('alles, was schon da ist')}</option>
 			</select>
 		</label>
+		<TargetPicker bind:folderId bind:series />
 	</div>
 	<div class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
 		<label class="flex items-center gap-2"><input type="checkbox" bind:checked={ownFolder} /> {t('Eigener Ordner')}</label>
 		<label class="flex items-center gap-2"><input type="checkbox" bind:checked={hidden} /> <Icon name="eye-off" size={14} />{t('Ausblenden')}</label>
 	</div>
+	<details class="mt-3 text-sm">
+		<summary class="cursor-pointer font-medium text-muted hover:text-text">{t('Nur bestimmte Videos')}{isFiltered(filters) ? ' ●' : ''}</summary>
+		<div class="mt-3"><SubscriptionFilters bind:filters /></div>
+	</details>
 	<p class="mt-3 text-xs text-muted">{t('Tubesy merkt sich jedes Video, das es schon kennt – auch gelöschte werden nicht noch einmal geladen.')}</p>
 </form>
 
@@ -188,11 +209,13 @@
 								<a class="block truncate text-xs text-muted hover:text-accent" href={sub.url} target="_blank" rel="noopener noreferrer">{sub.url}</a>
 							</div>
 							{#if !sub.enabled}<span class="badge bg-surface-2 text-muted">{t('Pausiert')}</span>{/if}
+							{#if isFiltered(sub.filters)}<span class="badge bg-surface-2 text-muted">{t('Gefiltert')}</span>{/if}
 							{#if sub.hidden}<span class="badge bg-surface-2 text-muted"><Icon name="eye-off" size={12} />{t('Ausgeblendet')}</span>{/if}
 						</div>
 						<p class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
 							<span>{intervalLabel(sub.interval_hours)}</span>
 							<span>{sub.preset_name ?? t('Standard-Preset')}</span>
+							{#if sub.folder_name}<span>→ {sub.folder_name}{sub.series ? ` / ${sub.series}` : ''}</span>{/if}
 							<span>{t('{n} Videos geladen', { n: sub.downloads })}</span>
 							<span>{sub.last_checked_at ? t('zuletzt geprüft {when}', { when: relative(sub.last_checked_at) }) : t('noch nicht geprüft')}</span>
 						</p>
@@ -224,8 +247,10 @@
 			<label class="block"><span class="label">{t('Nach neuen Videos sehen')}</span>
 				<select class="input" bind:value={editing.interval_hours}>{#each INTERVALS as [h, label] (h)}<option value={h}>{t(label)}</option>{/each}</select>
 			</label>
+			<TargetPicker bind:folderId={editing.folder_id} bind:series={() => editing?.series ?? '', (v) => editing && (editing.series = v)} seriesHint={editing.title} class="block" />
 			<label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={editing.own_folder} /> {t('Eigener Ordner')}</label>
 			<label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={editing.hidden} /> {t('Neue Videos ausblenden')}</label>
+			<div class="border-t border-border pt-4"><p class="label">{t('Nur bestimmte Videos')}</p><SubscriptionFilters bind:filters={editing.filters} /></div>
 		</div>
 	{/if}
 	{#snippet footer()}

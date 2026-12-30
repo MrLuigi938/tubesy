@@ -47,6 +47,25 @@ journalctl -u tubesy -f        # log
 sudo systemctl restart tubesy  # after changing /etc/default/tubesy
 ```
 
+## Allowing media folders
+
+The service may only write to the download folder and its own data. For [media folders](usage.md#media-folders) elsewhere, enter the path once; updates keep it:
+
+```sh
+sudo systemctl edit tubesy
+```
+
+```ini
+[Service]
+ReadWritePaths=/srv/media
+```
+
+```sh
+sudo systemctl restart tubesy
+```
+
+The user `tubesy` needs write access there as well. Folders in `/home` and `/tmp` are not suitable, the service is shielded from them.
+
 ## Update and removal
 
 ```sh

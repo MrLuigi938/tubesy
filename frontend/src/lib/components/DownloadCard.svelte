@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { t, tServer } from '#lib/i18n.svelte.ts';
+	import { locale, t, tServer } from '#lib/i18n.svelte.ts';
 	import { api, errorText } from '#lib/api.ts';
 	import { bytes, duration, eta, relative } from '#lib/format.ts';
 	import { masked, reveal, shown } from '#lib/hidden.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import type { Download } from '#lib/types.ts';
+	import { session } from '#lib/session.svelte.ts';
+	import HumanCheck from './HumanCheck.svelte';
 	import Icon from './Icon.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 	import Thumb from './Thumb.svelte';
@@ -27,6 +29,13 @@
 			busy = false;
 		}
 	}
+
+	// Only whoever started the download may answer the check; the window opens by itself.
+	const mine = $derived(d.user_id === session.user?.id);
+	let checkOpen = $state(false);
+	$effect(() => {
+		checkOpen = d.assist && mine;
+	});
 </script>
 
 <div class="card flex gap-3 p-3">
@@ -80,7 +89,7 @@
 				<span class="text-muted">{tServer(d.stage ?? '')}</span>
 				<span class="ml-auto tabular-nums text-muted">
 					{#if d.status === 'downloading'}
-						{d.progress.toFixed(1)} %
+						{#if d.progress > 0 || d.total_bytes}{d.progress.toFixed(1)} %{/if}
 						{#if d.speed} · {bytes(d.speed)}/s{/if}
 						{#if d.eta} · {t('noch {time}', { time: eta(d.eta) })}{/if}
 					{/if}
@@ -92,6 +101,12 @@
 			{/if}
 		</div>
 
+		{#if d.assist && mine}
+			<div class="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm">
+				<span class="flex-1 basis-48">{t('Die Seite fragt, ob du ein Mensch bist.')}</span>
+				<button class="btn-primary h-8 px-3 py-1 text-xs" onclick={() => (checkOpen = true)}>{t('Fenster öffnen')}</button>
+			</div>
+		{/if}
 		{#if active}
 			<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
 				<div
@@ -102,6 +117,13 @@
 		{/if}
 		{#if d.status === 'failed' && d.error}
 			<p class="mt-2 line-clamp-2 text-xs break-words text-danger" title={tServer(d.error)}>{tServer(d.error)}</p>
+			{#if d.retry_at}
+				<p class="mt-1 flex items-center gap-1.5 text-xs text-muted">
+					<Icon name="retry" size={12} />{t('Neuer Versuch von selbst: {when}', { when: new Date(d.retry_at).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' }) })}
+				</p>
+			{/if}
 		{/if}
 	</div>
 </div>
+
+{#if d.assist && mine}<HumanCheck id={d.id} bind:open={checkOpen} />{/if}

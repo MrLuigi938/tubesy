@@ -131,7 +131,7 @@
 					<button
 						role="tab"
 						aria-selected={tab === value}
-						class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors {tab === value ? 'bg-accent text-white' : 'text-muted hover:text-text'}"
+						class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors {tab === value ? 'bg-accent-strong text-white' : 'text-muted hover:text-text'}"
 						onclick={() => navigate({ tab: value })}
 					>
 						<Icon name={icon} size={16} /><span class={value === 'hidden' ? 'hidden sm:inline' : ''}>{t(label)}</span>

@@ -20,14 +20,19 @@
 
 - **Einfügen, prüfen, herunterladen** – erst Titel und Länge sehen, dann ein Preset wählen. Live-Fortschritt mit Geschwindigkeit und Restzeit, Abbrechen und Wiederholen.
 - **Playlists und Kanäle** – einzelne Videos oder alle auswählen; jede Playlist bekommt einen eigenen nummerierten Ordner und lässt sich später als ZIP herunterladen.
+- **Medienserver** – fertige Videos landen passend benannt im Serien-, Film- oder Musikordner von Jellyfin, Emby oder Plex, mit Infodatei und Vorschaubild; der Server sucht danach von selbst. Dazu ein Podcast-Feed für Audio.
+- **Trotzdem herunterladen** – kennt yt-dlp eine Seite nicht, sucht ein Browser im Hintergrund das Video. Fragt die Seite, ob du ein Mensch bist, zeigt Tubesy dir das Fenster und du antwortest selbst.
+- **Ausschnitt, Format, Cookies** – nur einen Teil laden, ein bestimmtes Format wählen, eigene Cookies für Seiten mit Anmeldung.
+- **Backup** – im Browser herunterladen und wiederherstellen.
+- **Zentrale Anmeldung** – Authentik, Authelia, Keycloak, Pocket ID und andere über OpenID Connect, mit Gruppen und Administrator-Rolle.
 - **Presets** – Auflösung, MP4/MKV/WebM, nur Audio (MP3, M4A, Opus, FLAC, WAV), Untertitel, Vorschaubild, Metadaten, Kapitel, SponsorBlock und Dateinamen-Vorlagen. Globale Presets plus eigene.
 - **Bibliothek** – suchen, im Browser abspielen, aufs eigene Gerät laden; mehrere Videos auswählen, als ZIP laden oder löschen, auf einmal aufräumen.
-- **Abos** – neue Videos von Kanälen und Playlists kommen von selbst.
+- **Abos** – neue Videos von Kanälen und Playlists kommen von selbst, auf Wunsch gefiltert nach Titel und Länge und gleich im passenden Medienordner.
 - **Ausgeblendete Videos** – verdeckt in Tubesy und nie in Dashboards; 18+-Videos werden automatisch ausgeblendet.
 - **Benachrichtigungen** per ntfy, Telegram oder Browser, wenn Downloads fertig sind.
 - **Für den ganzen Haushalt** – Konten mit Rollen, Einladungslinks, ein Ordner pro Benutzer, Speicherkontingente und eine faire Warteschlange, damit eine große Playlist nicht alle anderen blockiert.
 - **Sicher im Internet** – Argon2-Passwörter, HttpOnly-Session-Cookies, CSRF-Schutz, Login-Sperre bei Fehlversuchen, Sitzungsübersicht pro Konto und strenge Security-Header.
-- **Läuft und läuft** – yt-dlp aktualisiert sich bei jedem Start; Tubesy sagt Bescheid, wenn es selbst eine neue Version gibt.
+- **Läuft und läuft** – yt-dlp aktualisiert sich täglich und bei jedem Start, abgebrochene Downloads werden von selbst wiederholt; Tubesy sagt Bescheid, wenn es selbst eine neue Version gibt.
 - **Deutsch und Englisch**, dunkler und heller Modus, smartphonetauglich und als App installierbar – unter Android mit *Teilen → Tubesy*.
 - **API** für Dashboards wie [Heimdeck](https://github.com/MrLuigi938/heimdeck) und für Automatisierungen.
 
@@ -80,6 +85,7 @@ Läuft auf amd64 und arm64 (z. B. Raspberry Pi 4/5).
 - [Installation im Überblick](docs/de/installation.md)
 - [Einstellungen](docs/de/configuration.md)
 - [Reverse Proxy und HTTPS](docs/de/reverse-proxy.md) – SWAG, Nginx Proxy Manager, Caddy, Traefik
+- [Anmeldung über Authentik, Authelia & Co.](docs/de/sso.md)
 - [Aktualisieren](docs/de/updating.md)
 - [Benutzung](docs/de/usage.md)
 - [API](docs/de/api.md)

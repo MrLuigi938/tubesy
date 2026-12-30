@@ -11,11 +11,11 @@ from sqlalchemy.orm import Session
 from .. import config
 from ..database import get_db
 from ..deps import require_admin
-from ..models import Download, Invite, User, UserSession
+from ..models import Download, Invite, KeptFile, User, UserSession
 from ..security import hash_password, hash_token, new_token
 from ..services import settings as app_settings
 from ..services import ytdlp
-from ..services.downloads import download_dir_writable, manager, user_root
+from ..services.downloads import as_utc, download_dir_writable, manager, user_root
 from ..services import browser
 from ..services.events import hub
 from ..services.updates import checker
@@ -78,6 +78,17 @@ class SettingsBody(BaseModel):
     allow_local_urls: bool | None = None
     cleanup_min_free_gb: float | None = Field(None, gt=0)
     clear_cleanup_min_free: bool = False
+    auto_retry: bool | None = None
+    password_login: bool | None = None
+    public_url: str | None = Field(None, max_length=300)
+
+    @field_validator("public_url")
+    @classmethod
+    def _public(cls, v: str | None) -> str | None:
+        v = (v or "").strip().rstrip("/")
+        if v and not v.lower().startswith(("http://", "https://")):
+            raise ValueError("Bitte eine gültige http(s)-URL angeben")
+        return v
 
 
 def _stats(db: Session) -> dict[int, dict]:
@@ -91,7 +102,10 @@ def _stats(db: Session) -> dict[int, dict]:
         .group_by(Download.user_id)
         .all()
     )
-    return {uid: {"downloads": n, "used_bytes": int(size)} for uid, n, size in rows}
+    stats = {uid: {"downloads": n, "used_bytes": int(size)} for uid, n, size in rows}
+    for uid, size in db.query(KeptFile.user_id, func.sum(KeptFile.file_size)).group_by(KeptFile.user_id):
+        stats.setdefault(uid, {"downloads": 0, "used_bytes": 0})["used_bytes"] += int(size or 0)
+    return stats
 
 
 def _admin_count(db: Session) -> int:
@@ -151,8 +165,12 @@ def update_user(user_id: int, body: UpdateUserBody, admin: User = Depends(requir
         revoke = True
     if revoke and user.id != admin.id:
         db.query(UserSession).filter_by(user_id=user.id).delete()
-        hub.disconnect_user(user.id)
     db.commit()
+    if revoke and user.id != admin.id:
+        hub.disconnect_user(user.id)
+    if not user.is_active:
+        manager.cancel_user(user.id, db)
+    manager.wake_threadsafe()  # waiting downloads of a user who is active again
     return user_out(user)
 
 
@@ -179,8 +197,8 @@ def delete_user(user_id: int, delete_files: bool = False, admin: User = Depends(
 def _invite_out(inv: Invite) -> dict:
     return {
         "id": inv.id, "note": inv.note, "role": inv.role, "max_uses": inv.max_uses, "uses": inv.uses,
-        "expires_at": inv.expires_at.isoformat() if inv.expires_at else None,
-        "created_at": inv.created_at.isoformat(),
+        "expires_at": as_utc(inv.expires_at),
+        "created_at": as_utc(inv.created_at),
     }
 
 
@@ -242,7 +260,7 @@ async def system(db: Session = Depends(get_db)):
     return {
         "version": config.VERSION,
         "update": checker.update,
-        "update_checked_at": checker.checked_at.isoformat() if checker.checked_at else None,
+        "update_checked_at": as_utc(checker.checked_at),
         "python": platform.python_version(),
         "ytdlp_version": await ytdlp.version(),
         "ffmpeg": shutil.which("ffmpeg") is not None,

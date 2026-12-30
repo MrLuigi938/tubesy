@@ -4,6 +4,13 @@
 
 	let { options = $bindable(), categories }: { options: PresetOptions; categories: string[] } = $props();
 
+	// Folder layouts; the last one is what Jellyfin and Plex read as a series with years as seasons.
+	const LAYOUTS: [string, string][] = [
+		['%(title)s [%(id)s].%(ext)s', 'Alles in einen Ordner'],
+		['%(channel,uploader|Videos)s/%(title)s [%(id)s].%(ext)s', 'Ein Ordner je Kanal'],
+		['%(channel,uploader|Videos)s/Season %(upload_date>%Y|0)s/%(channel,uploader|Videos)s - S%(upload_date>%Y|0)sE%(upload_date>%m%d|0)s - %(title)s [%(id)s].%(ext)s', 'Als Serie: Kanal, Jahr als Staffel (Jellyfin, Plex)']
+	];
+
 	const sbLabels: Record<string, string> = {
 		sponsor: 'Sponsor',
 		intro: 'Intro',
@@ -29,7 +36,7 @@
 			{#each [['video', 'Video'], ['audio', 'Nur Audio']] as [value, label] (value)}
 				<button
 					type="button"
-					class="rounded-md px-4 py-1.5 text-sm font-medium {options.mode === value ? 'bg-accent text-white' : 'text-muted hover:text-text'}"
+					class="rounded-md px-4 py-1.5 text-sm font-medium {options.mode === value ? 'bg-accent-strong text-white' : 'text-muted hover:text-text'}"
 					onclick={() => (options.mode = value as 'video' | 'audio')}>{t(label)}</button
 				>
 			{/each}
@@ -107,6 +114,13 @@
 	</fieldset>
 
 	{#if options.mode === 'video'}
+		<label class="flex items-start gap-2 text-sm">
+			<input type="checkbox" class="mt-0.5" bind:checked={options.media_server} />
+			<span>{t('Dateien für Jellyfin, Kodi und Plex')}<span class="hint">{t('Legt neben das Video eine .nfo mit Titel, Kanal, Datum und Beschreibung und das Vorschaubild als .jpg.')}</span></span>
+		</label>
+	{/if}
+
+	{#if options.mode === 'video'}
 		<fieldset>
 			<legend class="label">{t('SponsorBlock: Abschnitte herausschneiden')}</legend>
 			<div class="grid gap-1.5 sm:grid-cols-2">
@@ -124,6 +138,13 @@
 		</fieldset>
 	{/if}
 
+	<label class="block">
+		<span class="label">{t('Ordner')}</span>
+		<select class="input" value={LAYOUTS.some(([v]) => v === options.output_template) ? options.output_template : ''} onchange={(e) => e.currentTarget.value && (options.output_template = e.currentTarget.value)}>
+			{#each LAYOUTS as [value, label] (value)}<option {value}>{t(label)}</option>{/each}
+			<option value="" disabled>{t('Eigene Vorlage')}</option>
+		</select>
+	</label>
 	<label class="block">
 		<span class="label">{t('Dateiname')}</span>
 		<input class="input font-mono text-xs" bind:value={options.output_template} />

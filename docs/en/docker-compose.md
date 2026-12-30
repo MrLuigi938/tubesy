@@ -28,6 +28,7 @@ services:
     volumes:
       - ./config:/config        # database and cache (small)
       - ./downloads:/downloads  # your videos
+      # - /path/to/media:/media  # optional: folders of Jellyfin, Emby or Plex
 ```
 
 Or take the [docker-compose.yml](../../docker-compose.yml) and [.env.example](../../.env.example) from the repository: there all values are in a `.env` file next to it, and the file is already prepared for the SWAG reverse proxy.
@@ -63,6 +64,10 @@ ls -ldn /srv/media/videos              # who owns the folder?
 An empty folder that Docker created itself is taken over automatically on the first start. An existing folder with files is never changed – if Tubesy reports *no write access*, see [Troubleshooting](troubleshooting.md#no-write-access-to-the-download-folder).
 
 Every user gets a sub-folder: `/downloads/<username>/…`, playlists get a numbered folder of their own.
+
+## Media folders of Jellyfin, Emby or Plex
+
+If Tubesy should move finished videos there, mount the common folder as `/media` as shown above and enter it under **Admin → Settings → Media folders**, e.g. `/media/series`. More: [media folders](usage.md#media-folders).
 
 ## Build the image yourself (optional)
 

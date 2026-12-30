@@ -26,7 +26,7 @@ def _is_local_ip(value: str) -> bool:
     return not ip.is_global or ip.is_multicast
 
 
-async def is_local(url: str) -> bool:
+def is_local_sync(url: str) -> bool:
     """True when the host of the URL is or resolves to a non-public address."""
     host = urlsplit(url).hostname
     if not host:
@@ -38,10 +38,14 @@ async def is_local(url: str) -> bool:
     except ValueError:
         pass  # a name, not an address
     try:
-        infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except OSError:
         return False  # unknown names fail in yt-dlp anyway
     return any(_is_local_ip(info[4][0]) for info in infos)
+
+
+async def is_local(url: str) -> bool:
+    return await asyncio.to_thread(is_local_sync, url)
 
 
 async def ensure_allowed(db: Session, user: User, urls: list[str]) -> None:

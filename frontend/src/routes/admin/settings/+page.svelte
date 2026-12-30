@@ -3,6 +3,9 @@
 	import { api, errorText } from '#lib/api.ts';
 	import { appInfo, channel, isRelease, REPO, refreshInfo, type UpdateInfo } from '#lib/appinfo.svelte.ts';
 	import { copyText } from '#lib/clipboard.ts';
+	import Backup from '#lib/components/Backup.svelte';
+	import MediaFolders from '#lib/components/MediaFolders.svelte';
+	import MediaServer from '#lib/components/MediaServer.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { bytes } from '#lib/format.ts';
 	import { toast } from '#lib/toast.svelte.ts';
@@ -19,6 +22,7 @@
 		update_check: boolean;
 		allow_local_urls: boolean;
 		cleanup_min_free_gb: number | null;
+		auto_retry: boolean;
 	}
 	interface System {
 		version: string;
@@ -144,6 +148,10 @@
 				<label><span class="label">{t('Mindestlänge Passwort (Benutzer)')}</span><input class="input" type="number" min="6" max="64" bind:value={s.min_password_length} /><span class="hint">{t('Gilt für normale Benutzer. Administratoren brauchen immer mindestens 6 Zeichen.')}</span></label>
 				<label><span class="label">{t('Aufräumen, wenn weniger frei ist als (GB)')}</span><input class="input" type="number" min="1" step="1" bind:value={minFree} placeholder={t('aus')} /><span class="hint">{t('Dann löscht Tubesy stündlich die ältesten fertigen Downloads aller Benutzer, bis wieder genug frei ist.')}</span></label>
 				<label class="flex items-start gap-2 text-sm sm:col-span-2">
+					<input type="checkbox" class="mt-0.5" bind:checked={s.auto_retry} />
+					<span>{t('Fehlgeschlagene Downloads von selbst wiederholen')}<span class="hint">{t('Nach 5 Minuten, 30 Minuten, 3, 12 und 24 Stunden. Gelöschte, private oder nicht unterstützte Videos werden nicht wiederholt; auf Premieren wartet Tubesy.')}</span></span>
+				</label>
+				<label class="flex items-start gap-2 text-sm sm:col-span-2">
 					<input type="checkbox" class="mt-0.5" bind:checked={s.allow_local_urls} />
 					<span>{t('Benutzer dürfen Links zu lokalen Adressen herunterladen')}<span class="hint">{t('Zum Beispiel http://192.168.1.10/video.mp4. Bei öffentlich erreichbaren Instanzen aus lassen, sonst können Eingeladene über Tubesy Geräte in deinem Heimnetz abrufen. Administratoren dürfen es immer.')}</span></span>
 				</label>
@@ -195,6 +203,12 @@
 			<div class="flex justify-center py-8 text-muted"><Icon name="loader" /></div>
 		{/if}
 	</section>
+
+	<MediaFolders />
+
+	<MediaServer />
+
+	<Backup />
 
 	<section class="card p-5">
 		<h2 class="font-semibold">System</h2>

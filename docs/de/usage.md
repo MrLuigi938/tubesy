@@ -19,7 +19,7 @@
 
 ## Herunterladen
 
-Unter **Downloads** einen Link einfügen und **Prüfen** klicken. Tubesy zeigt zuerst Titel, Kanal und Länge; dann ein Preset wählen und **Herunterladen**. Die Warteschlange zeigt Fortschritt, Geschwindigkeit und Restzeit live; Downloads lassen sich abbrechen und fehlgeschlagene wiederholen.
+Unter **Downloads** einen Link einfügen und **Prüfen** klicken. Tubesy zeigt zuerst Titel, Kanal und Länge; dann ein Preset wählen und **Herunterladen**. Die Warteschlange zeigt Fortschritt, Geschwindigkeit und Restzeit live; Downloads lassen sich abbrechen und fehlgeschlagene wiederholen. Vorübergehende Fehler wiederholt Tubesy von selbst (abschaltbar unter *Verwaltung → Einstellungen*).
 
 YouTube, YouTube Music und über 1000 weitere Seiten funktionieren – **Welche Seiten werden unterstützt?** unter dem Eingabefeld listet alle auf. Direkte Links auf Video- oder Audiodateien gehen immer.
 
@@ -29,9 +29,19 @@ YouTube, YouTube Music und über 1000 weitere Seiten funktionieren – **Welche 
 2. **Ein echter Browser:** Tubesy öffnet die Seite in einem Chromium im Hintergrund, startet den Player (stumm) und schaut mit, welche Streams (`.m3u8`, `.mpd`) oder Videodateien er lädt – auch in eingebetteten Playern. Der beste Fund wird mit den Cookies des Browsers und der Seite als Referer geladen. So werden auch Videos gefunden, die erst JavaScript zusammensetzt.
 3. **Der Seitenquelltext:** `<video>`-Tags, `og:video`-Angaben sowie Stream- und Dateiadressen in der Seite und ihren Skripten – der Rückfall, wenn kein Browser vorhanden ist.
 
+Dabei klickt der Browser Cookie-Banner weg, spult Werbung vor, startet auch verschachtelte Player und erkennt Streams am Inhalt. Braucht die Seite eine Anmeldung, hinterlege unter **Konto** eine `cookies.txt`.
+
 Vor dem Download **misst Tubesy jedes gefundene Video** und nimmt das längste – Werbeclips vor dem Film und Lockvideos im Seitenquelltext gehen leer aus.
 
 Die Datei wird nach der Seite benannt. Die Warteschlange zeigt jeden Schritt; wird nichts gefunden, steht das dort. **DRM-geschützte Streams** (Netflix, Disney+, Prime Video …) sind verschlüsselt und lassen sich nicht herunterladen. Manche Hoster sperren außerdem jeden Download aus, der nicht aus dem Browser eines echten Menschen kommt (Bot-Schutz); das umgeht Tubesy nicht.
+
+### Wenn die Seite wissen will, ob du ein Mensch bist
+
+Manche Seiten zeigen vor dem Video eine Prüfung (Cloudflare, hCaptcha, reCAPTCHA). Dann öffnet sich in Tubesy ein Fenster mit genau dieser Seite. **Du bestätigst die Prüfung selbst**, danach geht der Download weiter. Tubesy klickt sie nie an. Öffnet niemand das Fenster, gibt Tubesy nach einer Minute auf. Manche Prüfungen lehnen einen Browser auf einem Server trotzdem ab; dann hilft nur ein anderer Link.
+
+### Ausschnitt und Format
+
+Nach dem Prüfen eines einzelnen Videos kannst du unter **Ausschnitt oder Format wählen** Anfang und Ende angeben (`1:30`, `1:02:03`) oder ein bestimmtes Format statt des Presets nehmen.
 
 ## Playlists und Kanäle
 
@@ -42,6 +52,30 @@ Ein Playlist- oder Kanal-Link listet alle Videos auf (bis zum Limit unter *Verwa
 Presets bestimmen Qualität und Format: maximale Auflösung, Container (MP4 läuft überall, MKV, WebM), nur Audio (MP3, M4A, Opus, FLAC, WAV), Untertitel, eingebettetes Vorschaubild, Metadaten und Kapitel, SponsorBlock (Sponsor-Abschnitte, Intros … herausschneiden) und die Dateinamen-Vorlage.
 
 Globale Presets legen Administratoren an, sie sind für alle sichtbar; jeder Benutzer kann eigene anlegen und mit **Als Standard** einen Standard wählen. Rohe yt-dlp-Argumente sind bewusst nicht möglich, weil Optionen wie `--exec` Befehle auf dem Server ausführen könnten.
+
+### Jellyfin, Kodi, Emby und Plex
+
+- **Dateien für Jellyfin, Kodi und Plex** (im Preset) legt eine `.nfo` und das Vorschaubild neben das Video. Beim Löschen verschwinden sie mit.
+- **Ordner → Als Serie** legt Kanäle als Serie und Jahre als Staffeln ab. Die Folgennummer ist Monat und Tag; zwei Videos desselben Tages haben daher dieselbe Nummer (in einem [Medienordner](#medienordner) bekommt jedes seine eigene). Bei Abos dafür *Eigener Ordner* ausschalten.
+- **Verwaltung → Einstellungen → Medienserver:** Nach fertigen Downloads sucht der Medienserver von selbst nach neuen Videos.
+
+### Medienordner
+
+Unter **Verwaltung → Einstellungen → Medienordner** trägst du die Ordner deines Medienservers ein. Beim Herunterladen, in Abos und nachträglich in der Bibliothek (*Auswählen → Verschieben*) wählst du dann, wohin ein Video gehört:
+
+| Art | Ergebnis |
+|---|---|
+| Serien | `Serie/Season 2026/Serie - S2026E529 - Titel [id].mp4`; aus einer Playlist `Season 01`, `S01E007` nach Position |
+| Filme | `Titel (2026)/Titel (2026).mp4` |
+| Videos, Musik | `Kanal/Titel [id].mp4` |
+
+Bei Serien und Filmen schreibt Tubesy die `.nfo` und das Vorschaubild dazu. Was in einem Medienordner liegt, rührt das automatische Aufräumen nicht an. Löschst du es in Tubesy *mit Datei*, verschwindet es auch im Medienserver.
+
+**Docker:** Binde den Ordner zuerst ein, zum Beispiel `- /volume1/media:/media`, und trage dann `/media/serien` ein. Der Benutzer aus PUID/PGID braucht Schreibrechte. Der Ordner darf nicht im Download-Ordner liegen.
+
+**Ohne Docker:** Der Dienst darf nur in seine eigenen Ordner schreiben. Gib den Medienordner einmal frei, siehe [Debian](debian.md#medienordner-freigeben).
+
+Ohne Auswahl landet ein Video wie immer unter *Meine Downloads*. Normale Benutzer sehen einen Medienordner nur, wenn ein Administrator ihn für sie freigibt.
 
 ## Bibliothek
 
@@ -76,7 +110,7 @@ Auf dem Smartphone bleiben die Aktionen unten am Bildschirmrand.
 1. Auswählen, was gelöscht wird und ob die Dateien mitgehen.
 2. Tubesy zeigt, was das bedeutet – *Wirklich 42 Videos und 3 Playlists (61 GB) löschen?* – und erst dann löscht der rote Button.
 
-Laufende und wartende Downloads bleiben. Ausgeblendete Videos sind eingeschlossen, Downloads anderer Benutzer nie.
+Laufende und wartende Downloads bleiben. Ausgeblendete Videos sind eingeschlossen, Downloads anderer Benutzer nie. Mit dem Schloss **geschützte** Videos werden bei keinem Aufräumen gelöscht.
 
 **Automatisch:** Unter **Konto → Automatisch aufräumen** lassen sich deine fertigen Downloads nach einer Anzahl Tage löschen (mit Dateien, einmal pro Stunde geprüft). Administratoren können unter *Verwaltung → Einstellungen* zusätzlich *Aufräumen, wenn weniger frei ist als* setzen: Tubesy löscht dann die ältesten fertigen Downloads aller Benutzer, bis wieder genug Platz ist.
 
@@ -85,10 +119,12 @@ Laufende und wartende Downloads bleiben. Ausgeblendete Videos sind eingeschlosse
 **Abos** lädt die neuen Videos von Kanälen und Playlists von selbst herunter.
 
 1. Einen Kanal- oder Playlist-Link einfügen (oder nach dem Prüfen einer Playlist auf der Download-Seite **Abonnieren** klicken).
-2. Preset wählen, wie oft Tubesy nach neuen Videos sieht (stündlich bis wöchentlich) und ob die neuesten 3–25 Videos gleich mitkommen sollen – sonst nur Videos, die ab jetzt erscheinen.
+2. Preset wählen, wie oft Tubesy nach neuen Videos sieht (stündlich bis wöchentlich) und ob die neuesten 3–25 Videos oder alles, was schon da ist, gleich mitkommen sollen – sonst nur Videos, die ab jetzt erscheinen. Gibt es [Medienordner](#medienordner), wählst du hier auch, wohin die Videos gehören.
 3. Mit **Eigener Ordner** landen die Videos in einem Ordner mit dem Namen des Kanals und erscheinen in der Bibliothek als Playlist; **Ausblenden** blendet jedes neue Video aus.
 
 Tubesy merkt sich jedes Video, das ein Abo schon kennt – gelöschte Downloads werden nie noch einmal geladen. Abos lassen sich sofort prüfen, pausieren, bearbeiten und beenden; geladene Videos bleiben.
+
+Unter **Nur bestimmte Videos** filterst du nach Wörtern im Titel und Länge und lässt Shorts oder Livestreams weg. Aussortierte Videos gelten als bekannt und kommen auch nach einer Änderung des Filters nicht nach. Laufende Streams und Premieren entscheidet Tubesy erst, wenn sie vorbei sind.
 
 ## Benachrichtigungen
 
@@ -105,6 +141,12 @@ Tubesy merkt sich jedes Video, das ein Abo schon kennt – gelöschte Downloads 
 Tubesy lässt sich als App installieren (Browsermenü → *App installieren* / *Zum Startbildschirm* oder **Konto → App**). Browser installieren Web-Apps nur über **HTTPS** – rufe Tubesy über deinen [Reverse Proxy](reverse-proxy.md) mit `https://` auf; über `http://<ip>:8080` im Heimnetz bieten sie höchstens eine Verknüpfung an. Unter Android erscheint es dann im Teilen-Menü: ein Video aus der YouTube-App an **Tubesy** teilen, und die Prüfung startet sofort.
 
 Am Computer geht auch ein Lesezeichen: `https://<dein-tubesy>/?url=` gefolgt vom Link öffnet Tubesy damit.
+
+**Am PC:** Unter **Konto → Vom Browser an Tubesy senden** den Knopf in die Lesezeichenleiste ziehen. Ein Klick darauf öffnet die aktuelle Seite in Tubesy.
+
+## Podcast-Feed
+
+**Konto → Podcast-Feed** gibt dir eine Adresse, unter der jede Podcast-App deine Audio-Downloads findet. Wer die Adresse kennt, kann sie hören; mit *Neue Adresse* wird die alte ungültig. Steht ein Schutz wie Authelia vor Tubesy, nimm `/api/feeds/` davon aus.
 
 ## Benutzer, Einladungen und Kontingente
 

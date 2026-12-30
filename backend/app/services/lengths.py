@@ -13,6 +13,8 @@ import shutil
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from .proc import GROUP, kill_tree
+
 log = logging.getLogger("tubesy.lengths")
 
 TIMEOUT = 25
@@ -29,6 +31,8 @@ class Candidate:
     user_agent: str | None = None
     cookies: list[dict] = field(default_factory=list)
     duration: float | None = None
+    headers: dict[str, str] = field(default_factory=dict)  # what the player sent along
+    page: bool = False  # an embedded page yt-dlp knows, not a media address
 
 
 def is_decoy(url: str) -> bool:
@@ -57,6 +61,7 @@ async def measure(c: Candidate) -> float | None:
     cookie = cookie_header(c.cookies, c.url)
     if cookie:
         headers += f"Cookie: {cookie}\r\n"
+    headers += "".join(f"{k}: {v}\r\n" for k, v in c.headers.items())
     args = [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1"]
     if c.user_agent:
         args += ["-user_agent", c.user_agent]
@@ -64,13 +69,16 @@ async def measure(c: Candidate) -> float | None:
         args += ["-headers", headers]
     proc = await asyncio.create_subprocess_exec(
         *args, c.url, stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, **GROUP,
     )
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), TIMEOUT)
     except asyncio.TimeoutError:
-        proc.kill()
         return None
+    finally:
+        if proc.returncode is None:
+            kill_tree(proc)
+            await proc.wait()
     try:
         return float(out.decode().strip().splitlines()[0])
     except (ValueError, IndexError):
@@ -84,9 +92,12 @@ async def rank(candidates: list[Candidate]) -> list[Candidate]:
     for c in candidates:
         unique.setdefault(c.url, c)
     items = list(unique.values())
-    durations = await asyncio.gather(*(measure(c) for c in items), return_exceptions=True)
-    for c, d in zip(items, durations):
+    # The browser already knows many lengths; asking again could use up a one-time address.
+    unknown = [c for c in items if c.duration is None and not c.page]
+    durations = await asyncio.gather(*(measure(c) for c in unknown), return_exceptions=True)
+    for c, d in zip(unknown, durations):
         c.duration = d if isinstance(d, float) and d > 0 else None
+    for c in items:
         log.info("Kandidat %s: %s s", c.url, c.duration)
     longest = max((c.duration for c in items if c.duration and not is_decoy(c.url)), default=0)
 

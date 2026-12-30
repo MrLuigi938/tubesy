@@ -1,12 +1,14 @@
 <script lang="ts">
-	import { t } from '#lib/i18n.svelte.ts';
+	import { t, tServer } from '#lib/i18n.svelte.ts';
 	import { api, errorText } from '#lib/api.ts';
 	import { bytes, date, duration } from '#lib/format.ts';
 	import { masked, reveal, shown } from '#lib/hidden.svelte.ts';
-	import { applyEvent, subscribe } from '#lib/live.svelte.ts';
+	import { applyEvent, onResync, subscribe } from '#lib/live.svelte.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import type { Download, User } from '#lib/types.ts';
 	import { onMount } from 'svelte';
+	import TargetPicker from './TargetPicker.svelte';
 	import Icon from './Icon.svelte';
 	import Modal from './Modal.svelte';
 	import StatusBadge from './StatusBadge.svelte';
@@ -37,6 +39,10 @@
 	let selecting = $state(false);
 	let selected = $state<Set<number>>(new Set());
 	let batchDeleteOpen = $state(false);
+	let moveOpen = $state(false);
+	let moveTo = $state<number | null>(null);
+	let moveSeries = $state('');
+	let canMove = $state(false);
 	let busy = $state(false);
 
 	const view = $derived(admin ? 'all' : 'library');
@@ -68,12 +74,15 @@
 	onMount(() => {
 		load();
 		if (admin) api.get<User[]>('/api/admin/users').then((u) => (users = u));
-		return subscribe((e) => {
+		const unsync = onResync(() => load());
+		api.get<unknown[]>('/api/folders').then((f) => (canMove = f.length > 0), () => {});
+		const unsub = subscribe((e) => {
+			if (e.event === 'move_failed') return void toast(`${e.data.title ?? t('Ausgeblendetes Video')}: ${tServer(e.data.error)}`, 'error', 9000);
 			const accept = (d: Download) => {
 				if (hidden === 'exclude' && d.hidden) return false;
 				if (hidden === 'only' && !d.hidden) return false;
 				if (admin) return userId === '' || d.user_id === userId;
-				if (d.status !== 'completed') return false;
+				if (d.status !== 'completed' || d.user_id !== session.user?.id) return false;
 				if (playlist != null) return d.playlist_title === playlist || (d.hidden && items.some((x) => x.id === d.id));
 				return !standalone || hidden === 'only' || d.playlist_title == null;
 			};
@@ -87,6 +96,10 @@
 				selected = new Set([...selected].filter((id) => id !== e.data.id));
 			}
 		});
+		return () => {
+			unsub();
+			unsync();
+		};
 	});
 
 	function onSearch() {
@@ -135,6 +148,13 @@
 		});
 	}
 
+	function setProtected(d: Download, value: boolean) {
+		run(async () => {
+			await api.patch(`/api/downloads/${d.id}`, { protected: value });
+			toast(value ? t('Vor dem Aufräumen geschützt') : t('Schutz aufgehoben'));
+		});
+	}
+
 	// -- selection --------------------------------------------------------------
 
 	function toggleSelecting() {
@@ -153,14 +173,23 @@
 		selected = on ? new Set(items.map((d) => d.id)) : new Set();
 	}
 
-	function batch(action: 'hide' | 'show' | 'delete', deleteFiles = true) {
+	function move() {
+		run(async () => {
+			const res = await api.post<{ moving: number }>('/api/downloads/move', { ids: [...selected], folder_id: moveTo, series: moveSeries || null });
+			moveOpen = selecting = false;
+			selected = new Set();
+			toast(t('{n} Videos werden verschoben', { n: res.moving }));
+		});
+	}
+
+	function batch(action: 'hide' | 'show' | 'protect' | 'unprotect' | 'delete', deleteFiles = true) {
 		run(async () => {
 			const res = await api.post<{ done: number; skipped: number }>('/api/downloads/batch', {
 				ids: [...selected],
 				action,
 				delete_files: deleteFiles
 			});
-			const msg = { hide: 'Ausgeblendet: {n}', show: 'Eingeblendet: {n}', delete: 'Gelöscht: {n}' }[action];
+			const msg = { hide: 'Ausgeblendet: {n}', show: 'Eingeblendet: {n}', protect: 'Geschützt: {n}', unprotect: 'Schutz aufgehoben: {n}', delete: 'Gelöscht: {n}' }[action];
 			toast(t(msg, { n: res.done }) + (res.skipped ? ` · ${t('{n} laufen noch und wurden übersprungen', { n: res.skipped })}` : ''));
 			batchDeleteOpen = false;
 			selected = new Set();
@@ -206,6 +235,14 @@
 		<button class="btn-secondary h-8 px-2.5 py-1 text-xs" disabled={busy || !selectedItems.some((d) => d.status === 'completed')} onclick={zip}>
 			<Icon name="download" size={14} />{t('Als ZIP')}
 		</button>
+		{#if selectedItems.length && selectedItems.every((d) => d.protected)}
+			<button class="btn-secondary h-8 px-2.5 py-1 text-xs" disabled={busy} onclick={() => batch('unprotect')}><Icon name="lock" size={14} />{t('Schutz aufheben')}</button>
+		{:else}
+			<button class="btn-secondary h-8 px-2.5 py-1 text-xs" disabled={busy || !selected.size} onclick={() => batch('protect')}><Icon name="lock" size={14} />{t('Schützen')}</button>
+		{/if}
+		{#if canMove && !admin}
+			<button class="btn-secondary h-8 px-2.5 py-1 text-xs" disabled={busy || !selectedItems.some((d) => d.status === 'completed')} onclick={() => (moveOpen = true)}><Icon name="library" size={14} />{t('Verschieben|Aktion')}</button>
+		{/if}
 		{#if hidden === 'only'}
 			<button class="btn-secondary h-8 px-2.5 py-1 text-xs" disabled={busy || !selected.size} onclick={() => batch('show')}><Icon name="eye" size={14} />{t('Einblenden')}</button>
 		{:else}
@@ -248,13 +285,16 @@
 				>
 					<Thumb src={d.thumbnail} mode={d.mode} masked={veiled} class="size-full rounded-none" />
 					{#if selecting}
-						<span class="absolute top-2 left-2 flex size-6 items-center justify-center rounded-md border-2 {isSelected ? 'border-accent bg-accent text-white' : 'border-white bg-black/40'}">
+						<span class="absolute top-2 left-2 flex size-6 items-center justify-center rounded-md border-2 {isSelected ? 'border-accent bg-accent-strong text-white' : 'border-white bg-black/40'}">
 							{#if isSelected}<Icon name="check" size={14} />{/if}
 						</span>
 					{:else if d.status === 'completed'}
 						<span class="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition group-hover:bg-black/35 group-hover:opacity-100">
 							<span class="flex size-12 items-center justify-center rounded-full bg-white/90 text-black"><Icon name="play" size={20} /></span>
 						</span>
+					{/if}
+					{#if d.folder_name && !veiled}
+						<span class="absolute bottom-2 left-2 max-w-[60%] truncate rounded bg-black/75 px-1.5 py-0.5 text-xs text-white">{d.folder_name}</span>
 					{/if}
 					{#if d.duration}
 						<span class="absolute right-2 bottom-2 rounded bg-black/75 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums">{duration(d.duration)}</span>
@@ -291,6 +331,17 @@
 							<button class="btn-icon" title={d.hidden ? t('Einblenden') : t('Ausblenden')} disabled={busy} onclick={() => setHidden(d, !d.hidden)}>
 								<Icon name={d.hidden ? 'eye' : 'eye-off'} size={16} />
 							</button>
+							{#if d.status === 'completed'}
+								<button
+									class="btn-icon {d.protected ? 'text-ok' : ''}"
+									aria-pressed={d.protected}
+									title={d.protected ? t('Geschützt – wird nie automatisch gelöscht') : t('Vor dem Aufräumen schützen')}
+									disabled={busy}
+									onclick={() => setProtected(d, !d.protected)}
+								>
+									<Icon name={d.protected ? 'lock' : 'unlock'} size={16} />
+								</button>
+							{/if}
 							{#if !veiled}
 								<a class="btn-icon" href={d.url} target="_blank" rel="noopener noreferrer" title={t('Original öffnen')}><Icon name="external" size={16} /></a>
 							{/if}
@@ -346,6 +397,15 @@
 	{#snippet footer()}
 		<button class="btn-ghost" onclick={() => (deleteOpen = false)}>{t('Abbrechen')}</button>
 		<button class="btn-danger" onclick={confirmDelete}>{t('Löschen')}</button>
+	{/snippet}
+</Modal>
+
+<Modal bind:open={moveOpen} title={t('In einen Medienordner verschieben')} size="sm">
+	<div class="space-y-4"><TargetPicker bind:folderId={moveTo} bind:series={moveSeries} class="block" /></div>
+	<p class="hint mt-3">{t('Die Dateien werden dabei umbenannt, wie der Medienserver es erwartet. Große Dateien brauchen etwas, wenn der Ordner auf einer anderen Festplatte liegt.')}</p>
+	{#snippet footer()}
+		<button class="btn-ghost" onclick={() => (moveOpen = false)}>{t('Abbrechen')}</button>
+		<button class="btn-primary" disabled={busy} onclick={move}>{t('Verschieben|Aktion')}</button>
 	{/snippet}
 </Modal>
 

@@ -12,6 +12,8 @@ export interface User {
 	cleanup_days: number | null;
 	created_at: string | null;
 	last_login_at: string | null;
+	/** False for accounts that only sign in through an identity provider. */
+	has_password: boolean;
 }
 
 export type DownloadStatus = 'queued' | 'downloading' | 'processing' | 'completed' | 'failed' | 'canceled';
@@ -43,9 +45,31 @@ export interface Download {
 	downloaded_bytes: number | null;
 	total_bytes: number | null;
 	stage: string | null;
+	/** The page waits for the user to answer a human check. */
+	assist: boolean;
 	/** Hidden videos come without title, thumbnail, link and file name until revealed. */
 	hidden: boolean;
 	age_limit: number | null;
+	folder_id: number | null;
+	folder_name: string | null;
+	/** Never deleted by the clean-up rules. */
+	protected: boolean;
+	/** Failed, but tried again on its own at this time. */
+	retry_at: string | null;
+}
+
+/** A folder of a media server that downloads can be filed into. */
+export interface MediaFolder {
+	id: number;
+	name: string;
+	kind: 'movies' | 'series' | 'videos' | 'music';
+}
+
+/** An identity provider for single sign-on. */
+export interface SsoProvider {
+	slug: string;
+	name: string;
+	kind: string;
 }
 
 export interface PresetOptions {
@@ -60,6 +84,7 @@ export interface PresetOptions {
 	embed_thumbnail: boolean;
 	embed_metadata: boolean;
 	embed_chapters: boolean;
+	media_server: boolean;
 	sponsorblock_remove: string[];
 	output_template: string;
 }
@@ -72,6 +97,8 @@ export interface Preset {
 }
 
 export interface ProbeEntry {
+	/** Already in the library or in the queue. */
+	known?: boolean;
 	index: number;
 	url: string;
 	video_id: string | null;
@@ -82,7 +109,20 @@ export interface ProbeEntry {
 	age_limit?: number | null;
 }
 
+export interface VideoFormat {
+	id: string;
+	height: number;
+	fps: number | null;
+	codec: string;
+	ext: string | null;
+	size: number | null;
+}
+
 export interface ProbeResult {
+	/** Single videos only, best first. */
+	formats?: VideoFormat[];
+	/** Already in the library or in the queue (single videos). */
+	known?: boolean;
 	type: 'video' | 'playlist';
 	url: string;
 	title: string | null;
@@ -106,7 +146,22 @@ export interface PlaylistGroup {
 	uploader: string | null;
 }
 
+export interface SubscriptionFilters {
+	include: string;
+	exclude: string;
+	min_minutes: number | null;
+	max_minutes: number | null;
+	skip_shorts: boolean;
+	skip_live: boolean;
+}
+
 export interface Subscription {
+	folder_id: number | null;
+	folder_name: string | null;
+	series: string | null;
+	/** A YouTube playlist, not a channel. */
+	playlist: boolean;
+	filters: SubscriptionFilters;
 	id: number;
 	url: string;
 	title: string;

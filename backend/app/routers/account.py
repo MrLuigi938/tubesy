@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,11 +8,13 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import current_session
 from ..deps import API_KEY_PREFIX
-from ..models import ApiToken, Preset, UserSession
+from ..models import ApiToken, Preset, User, UserSession
 from ..security import hash_password, hash_token, new_token, verify_password
-from ..services import notify
-from ..services.downloads import used_bytes
+from ..services import cookies, notify
+from ..services.downloads import as_utc, kept_files, used_bytes
+from ..services.events import hub
 from ..services.netcheck import ensure_allowed
+from ..services.sidecars import delete_with_sidecars
 from .auth import enforce_password_policy, user_out, validate_password
 
 router = APIRouter(prefix="/api/account", tags=["account"])
@@ -55,7 +58,56 @@ class NotifyBody(BaseModel):
 @router.get("")
 def overview(sess: UserSession = Depends(current_session), db: Session = Depends(get_db)):
     user = sess.user
-    return {**user_out(user), "used_bytes": used_bytes(db, user.id)}
+    kept = kept_files(db, user.id)
+    return {**user_out(user), "used_bytes": used_bytes(db, user.id), "kept_bytes": sum(k.file_size for k, _ in kept),
+            "kept_files": len(kept)}
+
+
+@router.delete("/kept-files")
+def delete_kept_files(sess: UserSession = Depends(current_session), db: Session = Depends(get_db)):
+    """Deletes the files that stayed on disk when their library entry was removed."""
+    removed, size = 0, 0
+    for k, path in kept_files(db, sess.user_id):
+        delete_with_sidecars(path)
+        removed, size = removed + 1, size + k.file_size
+        db.delete(k)
+    db.commit()
+    return {"removed": removed, "bytes": size}
+
+
+# -- cookies -------------------------------------------------------------------
+
+class CookiesBody(BaseModel):
+    text: str = Field(min_length=1, max_length=cookies.MAX_BYTES)
+
+    @field_validator("text")
+    @classmethod
+    def _t(cls, v: str) -> str:
+        return cookies.normalize(v)
+
+
+def _cookies_out(user: User) -> dict:
+    """Only which sites are covered – the values never leave the server."""
+    return {"set": bool(user.cookies), "domains": cookies.domains(user.cookies), "updated_at": as_utc(user.cookies_at)}
+
+
+@router.get("/cookies")
+def get_cookies(sess: UserSession = Depends(current_session)):
+    return _cookies_out(sess.user)
+
+
+@router.put("/cookies")
+def put_cookies(body: CookiesBody, sess: UserSession = Depends(current_session), db: Session = Depends(get_db)):
+    sess.user.cookies, sess.user.cookies_at = body.text, datetime.now(timezone.utc)
+    db.commit()
+    return _cookies_out(sess.user)
+
+
+@router.delete("/cookies")
+def delete_cookies(sess: UserSession = Depends(current_session), db: Session = Depends(get_db)):
+    sess.user.cookies = sess.user.cookies_at = None
+    db.commit()
+    return _cookies_out(sess.user)
 
 
 @router.patch("")
@@ -65,8 +117,11 @@ def update_profile(body: ProfileBody, sess: UserSession = Depends(current_sessio
         preset = db.get(Preset, body.default_preset_id)
         if preset is None or preset.user_id not in (None, user.id):
             raise HTTPException(404, "Preset nicht gefunden")
-    user.email = (body.email or "").strip() or None
-    user.default_preset_id = body.default_preset_id
+    # Only what was sent is changed; null clears a field.
+    if "email" in body.model_fields_set:
+        user.email = (body.email or "").strip() or None
+    if "default_preset_id" in body.model_fields_set:
+        user.default_preset_id = body.default_preset_id
     if body.auto_hide_adult is not None:
         user.auto_hide_adult = body.auto_hide_adult
     if body.clear_cleanup_days:
@@ -87,6 +142,7 @@ def change_password(body: PasswordBody, sess: UserSession = Depends(current_sess
     # Signing out everywhere else is what people expect after a password change.
     db.query(UserSession).filter(UserSession.user_id == user.id, UserSession.id != sess.id).delete()
     db.commit()
+    hub.disconnect_user(user.id, keep_session=sess.id)
     return {"ok": True}
 
 
@@ -96,8 +152,8 @@ def sessions(sess: UserSession = Depends(current_session), db: Session = Depends
     return [
         {
             "id": s.id, "ip": s.ip, "user_agent": s.user_agent, "current": s.id == sess.id,
-            "created_at": s.created_at.isoformat(), "last_seen_at": s.last_seen_at.isoformat(),
-            "expires_at": s.expires_at.isoformat(),
+            "created_at": as_utc(s.created_at), "last_seen_at": as_utc(s.last_seen_at),
+            "expires_at": as_utc(s.expires_at),
         }
         for s in rows
     ]
@@ -110,6 +166,7 @@ def revoke_session(session_id: int, sess: UserSession = Depends(current_session)
         raise HTTPException(404, "Sitzung nicht gefunden")
     db.delete(target)
     db.commit()
+    hub.disconnect_session(session_id)
     return {"ok": True}
 
 
@@ -121,8 +178,8 @@ class TokenBody(BaseModel):
 def _token_out(t: ApiToken) -> dict:
     return {
         "id": t.id, "name": t.name, "prefix": t.prefix, "scope": t.scope,
-        "created_at": t.created_at.isoformat(),
-        "last_used_at": t.last_used_at.isoformat() if t.last_used_at else None,
+        "created_at": as_utc(t.created_at),
+        "last_used_at": as_utc(t.last_used_at),
     }
 
 

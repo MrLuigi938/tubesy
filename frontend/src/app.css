@@ -11,10 +11,12 @@
 	--muted: #5d6470;
 	--accent: #d93a40;
 	--accent-hover: #c22f35;
+	--accent-strong: #d93a40;
+	--accent-strong-hover: #c22f35;
 	--accent-soft: #fdecec;
-	--ok: #1a8a52;
+	--ok: #157344;
 	--ok-soft: #e4f6ec;
-	--warn: #a86500;
+	--warn: #8f5600;
 	--warn-soft: #fdf3e1;
 	--danger: #c9302c;
 	--danger-soft: #fdeceb;
@@ -33,6 +35,8 @@
 		--muted: #98a0ad;
 		--accent: #ef5359;
 		--accent-hover: #f46b70;
+		--accent-strong: #d93a40;
+		--accent-strong-hover: #c22f35;
 		--accent-soft: #3a1c1f;
 		--ok: #3fc483;
 		--ok-soft: #13301f;
@@ -55,6 +59,8 @@
 	--muted: #98a0ad;
 	--accent: #ef5359;
 	--accent-hover: #f46b70;
+	--accent-strong: #d93a40;
+	--accent-strong-hover: #c22f35;
 	--accent-soft: #3a1c1f;
 	--ok: #3fc483;
 	--ok-soft: #13301f;
@@ -76,6 +82,8 @@
 	--color-muted: var(--muted);
 	--color-accent: var(--accent);
 	--color-accent-hover: var(--accent-hover);
+	--color-accent-strong: var(--accent-strong);
+	--color-accent-strong-hover: var(--accent-strong-hover);
 	--color-accent-soft: var(--accent-soft);
 	--color-ok: var(--ok);
 	--color-ok-soft: var(--ok-soft);
@@ -103,7 +111,7 @@ body {
 	@apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-	@apply btn bg-accent text-white hover:bg-accent-hover;
+	@apply btn bg-accent-strong text-white hover:bg-accent-strong-hover;
 }
 @utility btn-secondary {
 	@apply btn border border-border bg-surface hover:bg-surface-2;
@@ -115,7 +123,11 @@ body {
 	@apply btn bg-danger text-white hover:opacity-90;
 }
 @utility btn-icon {
-	@apply inline-flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-40;
+	@apply relative inline-flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-40;
+	/* A finger needs more than the visible 36 px. */
+	@media (pointer: coarse) {
+		@apply size-10;
+	}
 }
 @utility input {
 	@apply w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none;

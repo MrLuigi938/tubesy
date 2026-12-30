@@ -9,13 +9,14 @@ from sqlalchemy.orm import Session
 from .. import config
 from ..database import get_db
 from ..deps import client_ip, current_session, current_user
-from ..models import Invite, Preset, User, UserSession
+from ..models import Invite, OidcProvider, Preset, User, UserSession
 from ..security import (
     hash_password, hash_token, login_ip_limiter, login_user_limiter, needs_rehash, new_token,
     register_limiter, verify_password,
 )
 from ..services import settings as app_settings
 from ..services.ytdlp import BUILTIN_NAMES_EN
+from ..services.downloads import as_utc
 
 router = APIRouter(prefix="/api", tags=["auth"])
 
@@ -95,8 +96,9 @@ def user_out(user: User) -> dict:
         "default_preset_id": user.default_preset_id,
         "auto_hide_adult": user.auto_hide_adult,
         "cleanup_days": user.cleanup_days,
-        "created_at": user.created_at.isoformat() if user.created_at else None,
-        "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
+        "created_at": as_utc(user.created_at),
+        "last_login_at": as_utc(user.last_login_at),
+        "has_password": user.has_password,
     }
 
 
@@ -138,6 +140,11 @@ def status(db: Session = Depends(get_db), invite: str | None = None):
         "invite_valid": _valid_invite(db, invite) is not None if invite else None,
         "min_password_length": required_length(db, "user"),
         "min_password_length_admin": MIN_PASSWORD_LENGTH,
+        "password_login": bool(app_settings.get(db, "password_login")),
+        "providers": [
+            {"slug": p.slug, "name": p.name, "kind": p.kind}
+            for p in db.query(OidcProvider).filter_by(enabled=True).order_by(OidcProvider.name)
+        ],
     }
 
 
@@ -169,6 +176,9 @@ def login(body: LoginBody, request: Request, response: Response, db: Session = D
         login_ip_limiter.hit(ip)
         login_user_limiter.hit(username)
         raise HTTPException(401, "Benutzername oder Passwort falsch")
+    # Administrators keep this way in, in case the provider is down.
+    if not user.is_admin and not app_settings.get(db, "password_login"):
+        raise HTTPException(403, "Die Anmeldung mit Passwort ist abgeschaltet. Nutze den Anmeldedienst.")
 
     login_user_limiter.reset(username)
     if needs_rehash(user.password_hash):

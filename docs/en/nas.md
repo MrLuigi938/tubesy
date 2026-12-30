@@ -8,7 +8,7 @@
 - [TrueNAS SCALE](#truenas-scale)
 - [Portainer](#portainer)
 
-All of them use the same image, `ghcr.io/mrluigi938/tubesy:latest`, and the same two folders: `/config` (database, small) and `/downloads` (videos).
+All of them use the same image, `ghcr.io/mrluigi938/tubesy:latest`, and the same two folders: `/config` (database, small) and `/downloads` (videos). To file videos right in the folders of Jellyfin, Emby or Plex, mount those as well, see [media folders](usage.md#media-folders).
 
 ## Synology (Container Manager)
 

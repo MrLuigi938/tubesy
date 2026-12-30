@@ -136,7 +136,7 @@
 					<div class="relative aspect-video">
 						<Thumb src={g.thumbnail} class="size-full rounded-none" />
 						{#if selecting}
-							<span class="absolute top-2 left-2 flex size-6 items-center justify-center rounded-md border-2 {isSelected ? 'border-accent bg-accent text-white' : 'border-white bg-black/40'}">
+							<span class="absolute top-2 left-2 flex size-6 items-center justify-center rounded-md border-2 {isSelected ? 'border-accent bg-accent-strong text-white' : 'border-white bg-black/40'}">
 								{#if isSelected}<Icon name="check" size={14} />{/if}
 							</span>
 						{/if}

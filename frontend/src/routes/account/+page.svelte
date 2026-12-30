@@ -2,7 +2,7 @@
 	import LangSwitch from '#lib/components/LangSwitch.svelte';
 	import { install, promptInstall } from '#lib/install.svelte.ts';
 	import { browserNotify, setBrowserNotify } from '#lib/browserNotify.svelte.ts';
-	import { t } from '#lib/i18n.svelte.ts';
+	import { t, tServer } from '#lib/i18n.svelte.ts';
 	import { api, errorText } from '#lib/api.ts';
 	import { copyText } from '#lib/clipboard.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -11,6 +11,8 @@
 	import { session } from '#lib/session.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import type { User } from '#lib/types.ts';
+	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
 	import { onMount } from 'svelte';
 
 	interface Sess {
@@ -31,12 +33,32 @@
 		last_used_at: string | null;
 	}
 
+	interface Service {
+		slug: string;
+		name: string;
+		linked: boolean;
+		label: string | null;
+	}
+
+	interface Cookies {
+		set: boolean;
+		domains: string[];
+		updated_at: string | null;
+	}
+
 	let tokens = $state<Token[]>([]);
 	let tokenOpen = $state(false);
 	let tokenName = $state('Heimdeck');
 	let tokenScope = $state<'read' | 'full'>('read');
 	let newKey = $state('');
 	let used = $state(0);
+	let kept = $state({ files: 0, bytes: 0 });
+	let services = $state<Service[]>([]);
+	let cookies = $state<Cookies>({ set: false, domains: [], updated_at: null });
+	let cookieText = $state('');
+	let feed = $state<{ url: string | null }>({ url: null });
+	// Opens Tubesy with the address of the page the visitor is on.
+	const bookmarklet = `javascript:void(window.open('${location.origin}/?url='+encodeURIComponent(location.href)))`;
 	let email = $state(session.user?.email ?? '');
 	let sessions = $state<Sess[]>([]);
 	let current = $state('');
@@ -50,17 +72,60 @@
 	const pct = $derived(quota ? Math.min(100, (used / quota) * 100) : 0);
 
 	async function load() {
-		const [acc, s, tk] = await Promise.all([
-			api.get<User & { used_bytes: number }>('/api/account'),
+		const [acc, s, tk, sv, ck, fd] = await Promise.all([
+			api.get<User & { used_bytes: number; kept_bytes: number; kept_files: number }>('/api/account'),
 			api.get<Sess[]>('/api/account/sessions'),
-			api.get<Token[]>('/api/account/tokens')
+			api.get<Token[]>('/api/account/tokens'),
+			api.get<Service[]>('/api/account/oidc'),
+			api.get<Cookies>('/api/account/cookies'),
+			api.get<{ url: string | null }>('/api/account/feed')
 		]);
+		kept = { files: acc.kept_files, bytes: acc.kept_bytes };
+		services = sv;
+		cookies = ck;
+		feed = fd;
 		tokens = tk;
 		used = acc.used_bytes;
 		userMin = (await api.get<{ min_password_length: number }>('/api/status')).min_password_length;
 		sessions = s;
 	}
-	onMount(load);
+	onMount(() => {
+		const params = page.url.searchParams;
+		if (params.get('sso') === 'linked') toast(t('Konto verknüpft'));
+		const problem = params.get('sso_error');
+		if (problem) toast(tServer(problem), 'error', 9000);
+		if (params.size) replaceState('/account', {});
+		load().catch((err) => toast(errorText(err), 'error'));
+	});
+
+	async function act(action: () => Promise<unknown>, done: string) {
+		try {
+			await action();
+			toast(done);
+			await load();
+		} catch (err) {
+			toast(errorText(err), 'error');
+		}
+	}
+
+	async function linkService(s: Service) {
+		try {
+			location.href = (await api.post<{ url: string }>(`/api/account/oidc/${s.slug}/link`)).url;
+		} catch (err) {
+			toast(errorText(err), 'error');
+		}
+	}
+
+	async function pickCookies(e: Event) {
+		const file = (e.currentTarget as HTMLInputElement).files?.[0];
+		if (file) cookieText = await file.text();
+	}
+
+	const saveCookies = () =>
+		act(async () => {
+			await api.put('/api/account/cookies', { text: cookieText });
+			cookieText = '';
+		}, t('Cookies gespeichert'));
 
 	function device(ua: string | null) {
 		if (!ua) return t('Unbekanntes Gerät');
@@ -248,6 +313,12 @@
 				<div class="h-full rounded-full {pct > 90 ? 'bg-danger' : pct > 70 ? 'bg-warn' : 'bg-ok'}" style="width: {pct}%"></div>
 			</div>
 		{/if}
+		{#if kept.files}
+			<div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
+				<span class="flex-1 basis-48">{t('{size} davon sind {n} Dateien, die du aus der Bibliothek entfernt, aber behalten hast.', { size: bytes(kept.bytes), n: kept.files })}</span>
+				<button class="btn-secondary h-8 px-2.5 py-1 text-xs" onclick={() => confirm(t('{n} Dateien endgültig löschen?', { n: kept.files })) && act(() => api.del('/api/account/kept-files'), t('Dateien gelöscht'))}>{t('Löschen')}</button>
+			</div>
+		{/if}
 		<form class="mt-6 space-y-3" onsubmit={saveProfile}>
 			<label class="block">
 				<span class="label">{t('E-Mail')}</span>
@@ -351,6 +422,67 @@
 		</label>
 	</section>
 
+	<section class="card p-5 lg:order-7">
+		<h2 class="flex items-center gap-2 font-semibold"><Icon name="link" size={16} />{t('Vom Browser an Tubesy senden')}</h2>
+		<p class="mt-1 text-xs text-muted">{t('Zieh den Knopf in deine Lesezeichenleiste. Ein Klick darauf öffnet die Seite, auf der du gerade bist, in Tubesy und prüft sie.')}</p>
+		<a class="btn-secondary mt-3" href={bookmarklet} onclick={(e) => (e.preventDefault(), toast(t('Nicht klicken, sondern in die Lesezeichenleiste ziehen'), 'info'))}><Icon name="download" size={16} />{t('An Tubesy senden')}</a>
+		<p class="hint mt-3">{t('Auf Android geht es über das Teilen-Menü, sobald Tubesy als App installiert ist.')}</p>
+	</section>
+
+	<section class="card p-5 lg:order-7">
+		<h2 class="flex items-center gap-2 font-semibold"><Icon name="rss" size={16} />{t('Podcast-Feed')}</h2>
+		<p class="mt-1 text-xs text-muted">{t('Deine Audio-Downloads in jeder Podcast-App: Füge dort diese Adresse als eigenen Podcast hinzu. Ausgeblendete Downloads sind nie dabei.')}</p>
+		{#if feed.url}
+			<div class="mt-3 flex gap-2">
+				<input class="input font-mono text-xs" value={feed.url} readonly aria-label={t('Adresse des Podcast-Feeds')} onfocus={(e) => e.currentTarget.select()} />
+				<button class="btn-secondary" title={t('Kopieren')} aria-label={t('Kopieren')} onclick={async () => ((await copyText(feed.url ?? '')) ? toast(t('Kopiert')) : toast(t('Kopieren nicht möglich, bitte manuell markieren'), 'info'))}><Icon name="copy" size={16} /></button>
+			</div>
+			<p class="hint mt-2">{t('Wer diese Adresse kennt, kann deine Audio-Downloads hören. Gib sie nicht weiter.')}</p>
+			<div class="mt-3 flex flex-wrap gap-2">
+				<button class="btn-secondary h-8 px-2.5 py-1 text-xs" onclick={() => confirm(t('Neue Adresse erzeugen? Die alte funktioniert dann nicht mehr.')) && act(() => api.post('/api/account/feed'), t('Neue Adresse erzeugt'))}>{t('Neue Adresse')}</button>
+				<button class="btn-secondary h-8 px-2.5 py-1 text-xs" onclick={() => act(() => api.del('/api/account/feed'), t('Feed ausgeschaltet'))}>{t('Ausschalten')}</button>
+			</div>
+		{:else}
+			<button class="btn-secondary mt-3" onclick={() => act(() => api.post('/api/account/feed'), t('Feed eingeschaltet'))}>{t('Einschalten')}</button>
+		{/if}
+	</section>
+
+	<section class="card p-5 lg:order-7">
+		<h2 class="flex items-center gap-2 font-semibold"><Icon name="lock" size={16} />{t('Cookies für Seiten mit Anmeldung')}</h2>
+		<p class="mt-1 text-xs text-muted">{t('Für Videos, die nur angemeldet oder nach einer Altersprüfung laufen: Exportiere in deinem Browser mit einer Erweiterung eine cookies.txt (Netscape-Format), am besten nur für diese eine Seite.')}</p>
+		{#if cookies.set}
+			<div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
+				<span class="min-w-0 flex-1 basis-40 break-words">{cookies.domains.slice(0, 8).join(', ')}{cookies.domains.length > 8 ? ` +${cookies.domains.length - 8}` : ''}</span>
+				<button class="btn-secondary h-8 px-2.5 py-1 text-xs" onclick={() => act(() => api.del('/api/account/cookies'), t('Cookies gelöscht'))}>{t('Löschen')}</button>
+			</div>
+		{/if}
+		<label class="mt-3 block">
+			<span class="label">{cookies.set ? t('Ersetzen durch cookies.txt') : 'cookies.txt'}</span>
+			<input class="input" type="file" accept=".txt,text/plain" onchange={pickCookies} />
+		</label>
+		<button class="btn-secondary mt-3" disabled={!cookieText} onclick={saveCookies}>{t('Speichern')}</button>
+		<p class="hint mt-3">{t('Cookies sind wie ein Passwort: Sie bleiben auf diesem Server und werden nie wieder angezeigt, der Betreiber könnte sie aber auslesen. Manche Seiten sperren Konten, die viel herunterladen.')}</p>
+	</section>
+
+	{#if services.length}
+		<section class="card p-5">
+			<h2 class="flex items-center gap-2 font-semibold"><Icon name="key" size={16} />{t('Anmeldedienste')}</h2>
+			<ul class="mt-3 space-y-2">
+				{#each services as s (s.slug)}
+					<li class="flex flex-wrap items-center gap-2 text-sm">
+						<span class="min-w-0 flex-1 basis-40"><b class="font-medium">{s.name}</b><span class="block truncate text-xs text-muted">{s.linked ? t('verknüpft mit {label}', { label: s.label ?? '?' }) : t('nicht verknüpft')}</span></span>
+						{#if s.linked}
+							<button class="btn-secondary h-8 px-2.5 py-1 text-xs" onclick={() => act(() => api.del(`/api/account/oidc/${s.slug}`), t('Verknüpfung aufgehoben'))}>{t('Trennen')}</button>
+						{:else}
+							<button class="btn-secondary h-8 px-2.5 py-1 text-xs" onclick={() => linkService(s)}>{t('Verknüpfen')}</button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	{#if session.user?.has_password}
 	<section class="card p-5">
 		<h2 class="font-semibold">{t('Passwort ändern')}</h2>
 		<form class="mt-4 space-y-3" onsubmit={changePassword}>
@@ -360,6 +492,7 @@
 			<button class="btn-primary" disabled={busy}>{#if busy}<Icon name="loader" size={16} />{/if}{t('Passwort ändern')}</button>
 		</form>
 	</section>
+	{/if}
 </div>
 
 <section class="card mt-6">

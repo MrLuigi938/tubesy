@@ -33,10 +33,19 @@ jobs:
           tar -czf dist/tubesy.tar.gz -C pkg .
           cp install/install.sh install/proxmox-lxc.sh dist/
           cd dist && sha256sum * > checksums.txt
-      # The notes are the tag's section from CHANGELOG.md; GitHub adds the commit list.
+      # docs/releases/<version>.md if there is one (its first line is the title),
+      # otherwise the tag's section from CHANGELOG.md; GitHub adds the commit list.
       - name: Release notes
+        id: notes
         run: |
           version="${GITHUB_REF_NAME#v}"
+          written="docs/releases/${version}.md"
+          if [ -f "$written" ]; then
+            echo "title=$(sed -n '1s/^# //p' "$written")" >> "$GITHUB_OUTPUT"
+            tail -n +2 "$written" > notes.md
+            exit 0
+          fi
+          echo "title=Tubesy ${version}" >> "$GITHUB_OUTPUT"
           awk -v v="$version" '
             /^## / { if (found) exit; if (index($0, "[" v "]")) { found = 1; next } }
             found { print }
@@ -51,6 +60,7 @@ jobs:
           } >> notes.md
       - uses: softprops/action-gh-release@v2
         with:
+          name: ${{ steps.notes.outputs.title }}
           body_path: notes.md
           files: dist/*
           generate_release_notes: true

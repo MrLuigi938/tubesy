@@ -3,7 +3,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import config
@@ -11,10 +11,12 @@ from .database import SessionLocal
 from .database import prepare as prepare_database
 from .deps import api_key_from, current_user
 from .models import Preset, User
-from .routers import account, admin, auth, downloads, presets, stats, subscriptions, ws
+from .routers import account, admin, auth, assist, downloads, feed, folders, maintenance, oidc, presets, stats, subscriptions, ws
 from .routers.auth import validate_password, validate_username
 from .security import hash_password
+from .database import engine
 from .services import ytdlp
+from .services.crypt import encrypt_existing
 from .services.downloads import manager
 from .services.scheduler import scheduler
 from .services.updates import checker
@@ -45,6 +47,7 @@ def _seed() -> None:
 async def _auto_update() -> None:
     try:
         log.info("yt-dlp aktualisiert: %s", await ytdlp.self_update())
+        scheduler.ytdlp_updated()
     except Exception as exc:  # offline or read-only image: keep the bundled version
         log.warning("yt-dlp-Update fehlgeschlagen: %s", exc)
 
@@ -54,6 +57,7 @@ async def lifespan(_app: FastAPI):
     config.ensure_dirs()
     for column in prepare_database():
         log.info("Datenbank aktualisiert: Spalte %s ergänzt", column)
+    encrypt_existing(engine)
     _seed()
     if config.YTDLP_AUTO_UPDATE:
         asyncio.create_task(_auto_update())
@@ -66,7 +70,7 @@ async def lifespan(_app: FastAPI):
     await manager.stop()
 
 
-app = FastAPI(title="Tubesy", version=config.VERSION, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+app = FastAPI(title="Tubesy", version=config.VERSION, lifespan=lifespan, docs_url=None, openapi_url="/api/openapi.json", redoc_url=None)
 
 
 @app.middleware("http")
@@ -84,19 +88,26 @@ async def security_middleware(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault(
         "Content-Security-Policy",
-        "default-src 'self'; img-src 'self' https: data:; media-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "default-src 'self'; img-src 'self' https: data: blob:; media-src 'self'; style-src 'self' 'unsafe-inline'; "
         "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'",
     )
     return response
 
 
-for module in (auth, account, downloads, presets, admin, stats, subscriptions, ws):
+for module in (auth, oidc, account, feed, assist, maintenance, folders, downloads, presets, admin, stats, subscriptions, ws):
     app.include_router(module.router)
+app.include_router(folders.admin)
 
 
 @app.get("/api/health", include_in_schema=False)
 def health():
     return {"ok": True}
+
+
+@app.get("/api/docs", include_in_schema=False)
+def docs():
+    """The page is part of the interface: nothing has to come from a CDN."""
+    return RedirectResponse("/api-docs")
 
 
 @app.get("/api/info", tags=["auth"])

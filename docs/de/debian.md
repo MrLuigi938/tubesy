@@ -47,6 +47,25 @@ journalctl -u tubesy -f        # Protokoll
 sudo systemctl restart tubesy  # nach Änderungen an /etc/default/tubesy
 ```
 
+## Medienordner freigeben
+
+Der Dienst darf nur in den Download-Ordner und seine eigenen Daten schreiben. Für [Medienordner](usage.md#medienordner) außerhalb davon trägst du den Pfad einmal ein; das bleibt bei Updates erhalten:
+
+```sh
+sudo systemctl edit tubesy
+```
+
+```ini
+[Service]
+ReadWritePaths=/srv/medien
+```
+
+```sh
+sudo systemctl restart tubesy
+```
+
+Außerdem braucht der Benutzer `tubesy` dort Schreibrechte. Ordner unter `/home` und `/tmp` eignen sich nicht, der Dienst ist davon abgeschirmt.
+
 ## Aktualisieren und entfernen
 
 ```sh

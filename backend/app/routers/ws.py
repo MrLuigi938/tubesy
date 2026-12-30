@@ -23,7 +23,7 @@ async def events(ws: WebSocket):
         if sess is None:
             await ws.close(code=4401)
             return
-        client = Client(ws=ws, user_id=sess.user_id, is_admin=sess.user.is_admin)
+        client = Client(ws=ws, user_id=sess.user_id, is_admin=sess.user.is_admin, session_id=sess.id)
 
     await ws.accept()
     hub.add(client)

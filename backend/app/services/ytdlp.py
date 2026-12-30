@@ -10,9 +10,11 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .. import config
+from .cookies import temporary as temporary_cookies
+from .proc import GROUP, kill_tree
 
 SPONSORBLOCK_CATEGORIES = {
     "sponsor", "intro", "outro", "selfpromo", "preview", "filler", "interaction", "music_offtopic",
@@ -24,7 +26,7 @@ POST_PREFIX = "TSPOST:"
 FILE_PREFIX = "TSFILE:"
 META_PREFIX = "TSMETA:"
 # Printed once per video before the download starts (JSON object).
-META_FIELDS = "id,title,uploader,channel,duration,thumbnail,age_limit,filesize,filesize_approx,webpage_url"
+META_FIELDS = "id,title,uploader,channel,duration,thumbnail,age_limit,filesize,filesize_approx,webpage_url,description,upload_date,extractor_key"
 
 
 class PresetOptions(BaseModel):
@@ -42,6 +44,22 @@ class PresetOptions(BaseModel):
     embed_thumbnail: bool = True
     embed_metadata: bool = True
     embed_chapters: bool = True
+    # .nfo file and picture next to the video, for Jellyfin, Kodi and Plex
+    media_server: bool = False
+    # Only for a single download, never part of a preset (see routers/downloads.py).
+    section_start: float | None = Field(None, ge=0, le=360_000)
+    section_end: float | None = Field(None, gt=0, le=360_000)
+    format_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_.\-]{1,60}$")
+
+    @model_validator(mode="after")
+    def _section(self):
+        if self.section_end is not None and self.section_end <= (self.section_start or 0):
+            raise ValueError("Das Ende muss nach dem Anfang liegen")
+        return self
+
+    @property
+    def cut(self) -> bool:
+        return self.section_start is not None or self.section_end is not None
     sponsorblock_remove: list[str] = Field(default_factory=list)
     output_template: str = DEFAULT_TEMPLATE
 
@@ -88,16 +106,24 @@ BUILTIN_NAMES_EN = {
 }
 
 
+def clock(seconds: float) -> str:
+    """A time that may be part of a file name: 1h02m03s."""
+    h, rest = divmod(round(seconds), 3600)
+    return (f"{h}h" if h else "") + f"{rest // 60:02d}m{rest % 60:02d}s"
+
+
 def build_args(
     opts: PresetOptions, home: Path, temp: Path, url: str, prefix: str = "",
     referer: str | None = None, title: str | None = None, impersonate: bool = False,
     user_agent: str | None = None, cookies: Path | None = None,
+    headers: dict[str, str] | None = None, as_browser: bool = False,
 ) -> list[str]:
     """The yt-dlp command for one download.
 
     referer/title are for media Tubesy found on a page itself (the page is sent
     as referer, its title names the file); impersonate makes the generic
-    extractor fetch pages like a browser."""
+    extractor fetch pages like a browser. headers are what the player sent along;
+    as_browser makes every request look like Chrome's."""
     args = [
         config.YTDLP_PYTHON, "-m", "yt_dlp",
         "--newline", "--progress", "--no-colors", "--no-simulate", "--no-playlist",
@@ -119,7 +145,9 @@ def build_args(
             args += ["--audio-format", opts.audio_format]
         args += ["--audio-quality", "0" if opts.audio_quality == "best" else f"{opts.audio_quality}K"]
     else:
-        args += ["-f", "bv*+ba/b"]
+        # A picked format; if the site no longer has it, the best one is better than nothing.
+        picked = f"{opts.format_id}[acodec=none]+ba/{opts.format_id}/" if opts.format_id else ""
+        args += ["-f", f"{picked}bv*+ba/b"]
         sort = [] if opts.quality == "best" else [f"res:{opts.quality}"]
         if opts.container == "mp4":
             sort += ["vcodec:h264", "ext:mp4:m4a"]
@@ -133,11 +161,18 @@ def build_args(
             args += ["--sub-langs", opts.sub_langs, "--embed-subs"]
             args += ["--write-subs"] if opts.subtitles else []
             args += ["--write-auto-subs"] if opts.auto_subtitles else []
+        if opts.media_server:
+            args += ["--write-thumbnail", "--convert-thumbnails", "jpg"]
         if opts.embed_chapters:
             args += ["--embed-chapters"]
-        if opts.sponsorblock_remove:
+        if opts.sponsorblock_remove and not opts.cut:
             args += ["--sponsorblock-remove", ",".join(opts.sponsorblock_remove)]
 
+    if opts.cut:
+        # Cutting exactly there means encoding the clip anew; without it, it would
+        # start at the previous key frame, often seconds too early.
+        end = "inf" if opts.section_end is None else f"{opts.section_end:g}"
+        args += ["--download-sections", f"*{opts.section_start or 0:g}-{end}", "--force-keyframes-at-cuts"]
     if opts.embed_thumbnail:
         args += ["--embed-thumbnail", "--convert-thumbnails", "jpg"]
     if opts.embed_metadata:
@@ -151,6 +186,10 @@ def build_args(
         args += ["--user-agent", user_agent]
     if cookies:
         args += ["--cookies", str(cookies)]
+    for name, value in (headers or {}).items():
+        args += ["--add-headers", f"{name}:{value}"]
+    if as_browser:
+        args += ["--impersonate", "chrome"]
     if impersonate:
         args += ["--extractor-args", "generic:impersonate"]
     template = opts.output_template
@@ -158,6 +197,9 @@ def build_args(
         # Literal text for yt-dlp's template engine, and a valid file name.
         literal = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", title).strip(" .")[:150] or "video"
         template = template.replace("%(title)s", literal.replace("%", "%%"))
+    if opts.cut:
+        end = clock(opts.section_end) if opts.section_end is not None else "Ende"
+        template = template.replace(".%(ext)s", f" ({clock(opts.section_start or 0)}-{end}).%(ext)s")
     folder, _, name = template.rpartition("/")
     template = f"{folder}/" if folder else ""
     args += ["-o", template + prefix.replace("%", "%%") + name]
@@ -176,6 +218,22 @@ class ProbeError(Exception):
     pass
 
 
+def _formats(info: dict) -> list[dict]:
+    """The pictures a video comes in, best first; doubles (the same as HLS, say) once."""
+    best: dict[tuple, dict] = {}
+    for f in info.get("formats") or []:
+        codec = (f.get("vcodec") or "").split(".")[0]
+        codec = {"avc1": "H.264", "h264": "H.264", "hev1": "H.265", "hvc1": "H.265", "vp09": "VP9", "vp9": "VP9", "av01": "AV1"}.get(codec, codec)
+        if not f.get("format_id") or codec in ("none", "") or not f.get("height") or f.get("has_drm"):
+            continue
+        key = (f["height"], round(f.get("fps") or 0), codec)
+        size = f.get("filesize") or f.get("filesize_approx")
+        if key not in best or (size and not best[key]["size"]) or not str(f.get("protocol", "")).startswith("m3u8"):
+            best[key] = {"id": f["format_id"], "height": f["height"], "fps": key[1] or None, "codec": codec, "ext": f.get("ext"),
+                         "size": int(size) if size else None}
+    return sorted(best.values(), key=lambda f: (-f["height"], -(f["fps"] or 0), f["codec"]))[:40]
+
+
 def _thumb(info: dict) -> str | None:
     if info.get("thumbnail"):
         return info["thumbnail"]
@@ -183,19 +241,24 @@ def _thumb(info: dict) -> str | None:
     return thumbs[-1].get("url") if thumbs else None
 
 
-async def probe(url: str, max_items: int, timeout: float = 120) -> dict:
+async def probe(url: str, max_items: int, timeout: float = 120, cookies: str | None = None) -> dict:
     """Fetches metadata for a URL without downloading. Playlists are listed flat."""
     url = normalize_url(url)
-    proc = await asyncio.create_subprocess_exec(
-        config.YTDLP_PYTHON, "-m", "yt_dlp", "-J", "--flat-playlist", "--no-warnings", "--ignore-config",
-        "--playlist-end", str(max_items), "--cache-dir", str(config.CACHE_DIR / "yt-dlp"), "--", url,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        out, err = await asyncio.wait_for(proc.communicate(), timeout)
-    except TimeoutError:
-        proc.kill()
-        raise ProbeError("Zeitüberschreitung beim Abrufen der Informationen")
+    with temporary_cookies(cookies) as jar:
+        proc = await asyncio.create_subprocess_exec(
+            config.YTDLP_PYTHON, "-m", "yt_dlp", "-J", "--flat-playlist", "--no-warnings", "--ignore-config",
+            "--playlist-end", str(max_items), "--cache-dir", str(config.CACHE_DIR / "yt-dlp"),
+            *(["--cookies", str(jar)] if jar else []), "--", url,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, **GROUP,
+        )
+        try:
+            out, err = await asyncio.wait_for(proc.communicate(), timeout)
+        except asyncio.TimeoutError:
+            raise ProbeError("Zeitüberschreitung beim Abrufen der Informationen")
+        finally:
+            if proc.returncode is None:
+                kill_tree(proc)
+                await proc.wait()
     if proc.returncode != 0:
         lines = [l for l in err.decode(errors="replace").splitlines() if l.strip()]
         msg = next((l for l in reversed(lines) if l.startswith("ERROR:")), lines[-1] if lines else "Unbekannter Fehler")
@@ -228,6 +291,7 @@ async def probe(url: str, max_items: int, timeout: float = 120) -> dict:
                 "thumbnail": _thumb(entry),
                 "uploader": entry.get("uploader") or entry.get("channel") or base["uploader"],
                 "age_limit": entry.get("age_limit"),
+                "live_status": entry.get("live_status"),
             })
         return {**base, "type": "playlist", "count": len(entries), "entries": entries}
 
@@ -238,7 +302,34 @@ async def probe(url: str, max_items: int, timeout: float = 120) -> dict:
         "video_id": info.get("id"),
         "duration": info.get("duration"),
         "age_limit": info.get("age_limit"),
+        "formats": _formats(info),
     }
+
+
+_KNOWN = """import sys
+from yt_dlp.extractor import gen_extractor_classes
+known = [e for e in gen_extractor_classes() if e.ie_key() != "Generic" and e.working()]
+for url in sys.argv[1:]:
+    if any(e.suitable(url) for e in known):
+        print(url)"""
+
+
+async def known_pages(urls: list[str]) -> list[str]:
+    """Those of the addresses that yt-dlp has an extractor of its own for."""
+    if not urls:
+        return []
+    proc = await asyncio.create_subprocess_exec(
+        config.YTDLP_PYTHON, "-c", _KNOWN, *urls,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, **GROUP,
+    )
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), 60)
+    except asyncio.TimeoutError:
+        return []
+    finally:
+        if proc.returncode is None:
+            kill_tree(proc)
+    return [u for u in out.decode().split() if u in urls]
 
 
 async def version() -> str:
@@ -255,9 +346,15 @@ async def self_update() -> str:
     proc = await asyncio.create_subprocess_exec(
         config.YTDLP_PYTHON, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check",
         "-q", "-U", "yt-dlp[default,curl-cffi]",
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, **GROUP,
     )
-    out, _ = await proc.communicate()
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), 600)
+    except asyncio.TimeoutError:
+        raise RuntimeError("Zeitüberschreitung")
+    finally:
+        if proc.returncode is None:
+            kill_tree(proc)
     if proc.returncode != 0:
         raise RuntimeError(out.decode(errors="replace")[-500:])
     return await version()

@@ -19,11 +19,17 @@ docker restart tubesy
 
 Auf einer Synology alternativ: File Station → Ordner → Eigenschaften → Berechtigung → dem Benutzer *Lesen/Schreiben* geben. Proxmox mit Host-Ordner: siehe [Proxmox](proxmox.md#videos-auf-einem-nas-oder-einer-großen-platte-speichern).
 
+## Ein Medienordner ist nicht erreichbar oder nicht beschreibbar
+
+- **Docker:** Der Ordner muss als Volume eingebunden sein, und in Tubesy steht der Pfad im Container (`/media/serien`, nicht `/volume1/media/serien`).
+- **Ohne Docker:** Den Pfad für den Dienst freigeben, siehe [Debian](debian.md#medienordner-freigeben).
+- Der Benutzer aus `PUID`/`PGID` bzw. `tubesy` braucht dort Schreibrechte.
+
 ## YouTube-Downloads scheitern
 
-- yt-dlp aktualisieren: **Verwaltung → Einstellungen → System → yt-dlp → Aktualisieren** (passiert auch bei jedem Start).
+- yt-dlp aktualisieren: **Verwaltung → Einstellungen → System → yt-dlp → Aktualisieren** (passiert auch bei jedem Start und einmal am Tag).
 - *Sign in to confirm you're not a bot* / HTTP 403: YouTube bremst die IP-Adresse des Servers. Eine Weile warten, weniger Videos gleichzeitig laden (*Verwaltung → Einstellungen*) oder eine andere Verbindung nutzen.
-- *Private video* / *Video unavailable* / Altersbeschränkung: Solche Videos kann Tubesy ohne Anmeldung nicht laden.
+- *Private video* / *Video unavailable* / Altersbeschränkung: Solche Videos gehen nur mit deiner Anmeldung: unter **Konto → Cookies für Seiten mit Anmeldung** eine `cookies.txt` hinterlegen.
 - Deno zeigt *fehlt* in den Systemprüfungen: nur beim Start aus dem Quellcode möglich; [Deno](https://deno.com) installieren.
 
 ## Der Fortschritt bewegt sich nicht / der Punkt oben ist orange

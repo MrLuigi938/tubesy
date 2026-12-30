@@ -20,6 +20,14 @@ DEFAULTS: dict[str, object] = {
     "allow_local_urls": False,
     # Below this much free space (GB) the oldest finished downloads are deleted.
     "cleanup_min_free_gb": None,
+    # Failed downloads are tried again on their own (see services/retry.py).
+    "auto_retry": True,
+    # Off: only administrators sign in with a password, everybody else through a provider.
+    "password_login": True,
+    # Address of this instance for sign-in redirects; empty = as the browser called it.
+    "public_url": "",
+    # {"kind", "url", "token" (encrypted)}, see routers/maintenance.py
+    "media_server": None,
 }
 
 
@@ -28,6 +36,7 @@ def get_all(db: Session) -> dict[str, object]:
     for row in db.query(Setting).all():
         if row.key in DEFAULTS:
             values[row.key] = row.value
+    values.pop("media_server")  # has its own page and keeps its key to itself
     return values
 
 

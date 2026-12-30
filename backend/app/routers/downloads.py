@@ -1,3 +1,4 @@
+import logging
 import mimetypes
 import secrets
 import time
@@ -6,10 +7,11 @@ from pathlib import Path
 from queue import Queue
 from threading import Event, Thread
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
@@ -18,13 +20,13 @@ from ..database import get_db
 from ..deps import api_key_from, current_user
 from ..models import Download, Preset, User
 from ..services import settings as app_settings
-from ..services import ytdlp
-from ..services.downloads import ACTIVE, ADULT_AGE, FINISHED, manager, safe_component, serialize
-from ..services.downloads import delete_file as _delete_file
+from ..services import folders, ytdlp
+from ..services.downloads import as_utc, ACTIVE, ADULT_AGE, FINISHED, manager, remove, safe_component, serialize
 from ..services.downloads import resolve_file as _resolve_file
 from ..services.events import hub
 from ..services.netcheck import ensure_allowed
 
+log = logging.getLogger("tubesy.api")
 router = APIRouter(prefix="/api", tags=["downloads"])
 
 
@@ -68,19 +70,30 @@ class CreateBody(BaseModel):
     hidden: bool = False
     # "Download anyway": look for media on the page if yt-dlp does not know it.
     force: bool = False
+    folder_id: int | None = None  # media folder, see routers/folders.py
+    series: str | None = Field(None, max_length=200)
+    # For a single video: only this part (seconds), and a format from the check.
+    start: float | None = None
+    end: float | None = None
+    format_id: str | None = None
+
+    @property
+    def special(self) -> bool:
+        return self.start is not None or self.end is not None or self.format_id is not None
 
 
 class ClearBody(BaseModel):
     statuses: list[Literal["failed", "canceled", "completed"]] = ["failed", "canceled"]
 
 
-class HiddenBody(BaseModel):
-    hidden: bool
+class ChangeBody(BaseModel):
+    hidden: bool | None = None
+    protected: bool | None = None
 
 
 class BatchBody(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=5000)
-    action: Literal["delete", "hide", "show"]
+    action: Literal["delete", "hide", "show", "protect", "unprotect"]
     delete_files: bool = True
 
 
@@ -119,15 +132,37 @@ def _out(d: Download) -> dict:
     return serialize(d, manager.live(d.id))
 
 
+def _video_key(url: str, video_id: str | None) -> tuple[str, str] | None:
+    """The same video under another address (youtu.be, playlist link ...) has the same key."""
+    if not video_id:
+        return None
+    host = (urlsplit(url).hostname or "").removeprefix("www.").removeprefix("m.").removeprefix("music.")
+    return ("youtube.com" if host == "youtu.be" else host), video_id
+
+
+def _mark_known(db: Session, user_id: int, info: dict) -> dict:
+    """Adds "known" to everything the user already has or that is on its way."""
+    rows = db.query(Download.url, Download.video_id).filter(
+        Download.user_id == user_id, Download.status.in_(("completed", "queued", *ACTIVE)),
+    ).all()
+    urls = {url for url, _ in rows}
+    keys = {_video_key(url, vid) for url, vid in rows} - {None}
+    for entry in info["entries"] if info["type"] == "playlist" else [info]:
+        entry["known"] = entry["url"] in urls or _video_key(entry["url"], entry.get("video_id")) in keys
+    return info
+
+
 @router.post("/probe")
 async def probe(body: ProbeBody, user: User = Depends(current_user), db: Session = Depends(get_db)):
     await ensure_allowed(db, user, [body.url])
     max_items = int(app_settings.get(db, "max_playlist_items"))
+    user_id, options = user.id, {"cookies": user.cookies} if user.cookies else {}
     db.close()  # don't hold a connection while yt-dlp is working
     try:
-        return await ytdlp.probe(body.url, max_items)
+        info = await ytdlp.probe(body.url, max_items, **options)
     except ytdlp.ProbeError as exc:
         raise HTTPException(422, str(exc))
+    return _mark_known(db, user_id, info)
 
 
 @router.post("/downloads")
@@ -138,6 +173,26 @@ async def create(body: CreateBody, user: User = Depends(current_user), db: Sessi
         raise HTTPException(400, f"Höchstens {max_items} Einträge pro Auftrag")
     await ensure_allowed(db, user, [item.url for item in body.items])
 
+    try:
+        folder = folders.allowed(db, user, body.folder_id)
+    except folders.FolderError as exc:
+        raise HTTPException(404, str(exc))
+    options = preset.options
+    if body.special:
+        if len(body.items) != 1:
+            raise HTTPException(400, "Ausschnitt und Format gibt es nur für einzelne Videos")
+        try:
+            options = ytdlp.PresetOptions(**{
+                **options, "section_start": body.start, "section_end": body.end, "format_id": body.format_id,
+            }).model_dump()
+        except ValidationError as exc:
+            raise HTTPException(422, exc.errors()[0]["msg"].removeprefix("Value error, "))
+        length = body.items[0].duration
+        if length and (body.start or 0) >= length:
+            raise HTTPException(422, "Der Anfang liegt hinter dem Ende des Videos")
+        if body.end is not None or (length and body.start is not None):
+            body.items[0].duration = min(body.end or length, length or body.end) - (body.start or 0)
+
     subfolder = safe_component(body.playlist_title) if body.playlist_title and body.own_folder else None
     rows = []
     for item in body.items:
@@ -145,9 +200,10 @@ async def create(body: CreateBody, user: User = Depends(current_user), db: Sessi
         rows.append(Download(
             user_id=user.id, url=item.url, video_id=item.video_id, title=item.title or item.url,
             uploader=item.uploader, thumbnail=item.thumbnail, duration=item.duration,
-            preset_name=preset.name, options=preset.options, subfolder=subfolder,
+            preset_name=preset.name, options=options, subfolder=subfolder,
             playlist_title=body.playlist_title, playlist_index=item.index if body.playlist_title else None,
             hidden=body.hidden or adult, age_limit=item.age_limit, forced=body.force,
+            folder_id=folder.id if folder else None, series=(body.series or "").strip() or None if folder else None,
         ))
     db.add_all(rows)
     db.commit()
@@ -230,6 +286,7 @@ async def retry(download_id: int, user: User = Depends(current_user), db: Sessio
     if d.status not in ("failed", "canceled"):
         raise HTTPException(409, "Nur fehlgeschlagene oder abgebrochene Downloads können wiederholt werden")
     d.status, d.progress, d.error, d.finished_at = "queued", 0.0, None, None
+    d.attempts, d.retry_at = 0, None
     db.commit()
     await hub.publish("download", _out(d), d.user_id)
     manager.wake()
@@ -243,10 +300,8 @@ async def delete(
     d = _owned(db, user, download_id)
     if d.status in ACTIVE:
         raise HTTPException(409, "Laufende Downloads zuerst abbrechen")
-    if delete_file:
-        _delete_file(d)
     owner = d.user_id
-    db.delete(d)
+    remove(db, d, delete_file)
     db.commit()
     await hub.publish("download_removed", {"id": download_id}, owner)
     return {"ok": True}
@@ -254,11 +309,12 @@ async def delete(
 
 @router.post("/downloads/clear")
 async def clear(body: ClearBody, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Removes finished entries from the list. Completed files stay on disk."""
+    """Removes finished entries from the list. Completed files stay on disk
+    (and keep counting towards the quota)."""
     rows = db.query(Download).filter(Download.user_id == user.id, Download.status.in_(body.statuses)).all()
     ids = [d.id for d in rows]
     for d in rows:
-        db.delete(d)
+        remove(db, d, delete_files=False)
     db.commit()
     for download_id in ids:
         await hub.publish("download_removed", {"id": download_id}, user.id)
@@ -292,25 +348,28 @@ def get_download(download_id: int, user: User = Depends(current_user), db: Sessi
 
 
 @router.patch("/downloads/{download_id}")
-async def set_hidden(download_id: int, body: HiddenBody, user: User = Depends(current_user), db: Session = Depends(get_db)):
+async def change(download_id: int, body: ChangeBody, user: User = Depends(current_user), db: Session = Depends(get_db)):
     d = _owned(db, user, download_id)
-    d.hidden = body.hidden
+    if body.hidden is not None:
+        d.hidden = body.hidden
+    if body.protected is not None:
+        d.protected = body.protected
     db.commit()
     await hub.publish("download", _out(d), d.user_id)
     return _out(d)
 
 
 async def _apply(db: Session, rows: list[Download], action: str, delete_files: bool) -> dict:
-    """Deletes, hides or shows downloads; running ones are skipped when deleting."""
+    """Deletes, hides, shows or protects downloads; running ones are skipped when deleting."""
     done, skipped = [], 0
     for d in rows:
         if action == "delete":
             if d.status in ACTIVE or d.status == "queued":
                 skipped += 1
                 continue
-            if delete_files:
-                _delete_file(d)
-            db.delete(d)
+            remove(db, d, delete_files)
+        elif action in ("protect", "unprotect"):
+            d.protected = action == "protect"
         else:
             d.hidden = action == "hide"
         done.append(d)
@@ -332,11 +391,32 @@ async def batch(body: BatchBody, user: User = Depends(current_user), db: Session
     return await _apply(db, query.all(), body.action, body.delete_files)
 
 
+class MoveBody(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=5000)
+    folder_id: int | None = None  # None: back to the user's own area
+    series: str | None = Field(None, max_length=200)
+
+
+@router.post("/downloads/move")
+async def move(body: MoveBody, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Files finished downloads into a media folder. Works in the background: large
+    files on another disk take a while. Every moved download is announced."""
+    try:
+        folder = folders.allowed(db, user, body.folder_id)
+    except folders.FolderError as exc:
+        raise HTTPException(404, str(exc))
+    query = db.query(Download.id).filter(Download.id.in_(set(body.ids)), Download.user_id == user.id, Download.status == "completed")
+    ids = [id_ for (id_,) in query.order_by(Download.playlist_index, Download.id)]
+    manager.move(ids, folder.id if folder else None, (body.series or "").strip() or None if folder else None)
+    return {"moving": len(ids)}
+
+
 @router.post("/downloads/cleanup")
 async def cleanup(body: CleanupBody, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Deletes all finished single videos and/or playlists of the caller.
-    With dry_run (the default) it only counts, for the second confirmation."""
-    query = db.query(Download).filter(Download.user_id == user.id, Download.status.in_(FINISHED))
+    """Deletes all finished single videos and/or playlists of the caller, except
+    protected ones. With dry_run (the default) it only counts, for the second confirmation."""
+    query = db.query(Download).filter(
+        Download.user_id == user.id, Download.status.in_(FINISHED), Download.protected.is_(False), Download.folder_id.is_(None))
     if body.scope == "videos":
         query = query.filter(Download.playlist_title.is_(None))
     elif body.scope == "playlists":
@@ -443,7 +523,7 @@ def list_playlists(q: str | None = None, user: User = Depends(current_user), db:
             "count": count,
             "pending": pending or 0,
             "total_size": int(size or 0),
-            "finished_at": finished.isoformat() if finished else None,
+            "finished_at": as_utc(finished),
             "thumbnail": first.thumbnail if first else None,
             "uploader": first.uploader if first else None,
         })
@@ -497,17 +577,30 @@ def _zip_stream(files: list[tuple[Path, str]]):
     q: Queue = Queue(maxsize=16)
     done = object()
     cancelled = Event()
+    problems: list[Exception] = []
 
     def produce():
+        missing = []
         try:
             # Videos are already compressed: store them, which is fast and streams immediately.
             with zipfile.ZipFile(_QueueWriter(q, cancelled), "w", compression=zipfile.ZIP_STORED, allowZip64=True) as zf:
                 for path, name in files:
-                    with open(path, "rb") as src, zf.open(name, "w", force_zip64=True) as dst:
+                    try:
+                        src = open(path, "rb")
+                    except OSError as exc:  # gone meanwhile: the others still matter
+                        log.warning("ZIP: %s nicht lesbar: %s", path, exc)
+                        missing.append(name)
+                        continue
+                    with src, zf.open(name, "w", force_zip64=True) as dst:
                         while chunk := src.read(1024 * 1024):
                             dst.write(chunk)
+                if missing:
+                    zf.writestr("FEHLENDE-DATEIEN.txt", "\n".join(missing) + "\n")
         except _Cancelled:
             pass
+        except Exception as exc:
+            log.exception("ZIP abgebrochen")
+            problems.append(exc)
         finally:
             if not cancelled.is_set():
                 q.put(done)
@@ -516,6 +609,8 @@ def _zip_stream(files: list[tuple[Path, str]]):
     try:
         while (chunk := q.get()) is not done:
             yield chunk
+        if problems:  # break the transfer off, so the browser reports a failed download
+            raise problems[0]
     finally:
         # Browser aborted the download: stop the producer and unblock it.
         cancelled.set()
@@ -546,10 +641,8 @@ async def delete_playlist(title: str, delete_files: bool = True, user: User = De
         raise HTTPException(404, "Playlist nicht gefunden")
     ids = []
     for d in rows:
-        if delete_files:
-            _delete_file(d)
         ids.append(d.id)
-        db.delete(d)
+        remove(db, d, delete_files)
     db.commit()
     for download_id in ids:
         await hub.publish("download_removed", {"id": download_id}, user.id)

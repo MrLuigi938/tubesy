@@ -4,8 +4,8 @@
 
 ```
 backend/        FastAPI app (Python 3.11+)
-  app/routers/  REST API: auth, account, downloads, presets, admin, stats (v1), ws
-  app/services/ yt-dlp, download queue, live events, settings, update check
+  app/routers/  REST API: accounts, downloads, subscriptions, media folders, sign-on, podcast feed, stats (v1), ws …
+  app/services/ yt-dlp, download queue, browser search, subscriptions, media folders, backup, update check …
   tests/        end-to-end tests with real yt-dlp against a local test server
 frontend/       SvelteKit SPA (Svelte 5, Tailwind 4), texts in German with English translations (src/lib/en.ts)
 docker/         entrypoint, health check, SWAG sample
@@ -22,7 +22,7 @@ cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt pytest httpx
 CONFIG_DIR=./.data/config DOWNLOAD_DIR=./.data/downloads YTDLP_AUTO_UPDATE=false uvicorn app.main:app --reload
-pytest                                # needs ffmpeg
+pytest                                # needs ffmpeg; with TUBESY_CHROMIUM=<path> the browser tests as well
 
 # Frontend (second terminal, proxies /api to :8000)
 cd frontend
@@ -37,7 +37,8 @@ German is the source language: the interface calls `t('German text')`, and `fron
 
 ## Releases
 
-1. Add the changes to `CHANGELOG.md` under a new `## [x.y.z]` heading.
-2. Tag and push: `git tag v1.1.0 && git push origin v1.1.0`.
+1. Add the changes to `CHANGELOG.md` under a new `## [x.y.z]` heading. Detailed release notes are optional: `docs/releases/x.y.z.md`, its first line (`# …`) becomes the title. Raise the version in `frontend/package.json`.
+2. Push to `main` and wait until the tests are green.
+3. Tag and push the tag, e.g. `git tag v1.2.0`.
 
-GitHub Actions then builds the Docker image (`1.1.0`, `1.1`, `latest`), the package `tubesy.tar.gz` for installs without Docker and the release with the notes from the changelog. Tags with a hyphen (`v1.1.0-beta.1`) become pre-releases and don't move `latest`. Pushes to `main` publish the image tag `edge`.
+GitHub Actions then builds the Docker image (`1.1.0`, `1.1`, `latest`), the package `tubesy.tar.gz` for installs without Docker and the release with its notes. Tags with a hyphen (`v1.1.0-beta.1`) become pre-releases and don't move `latest`. Pushes to `main` publish the image tag `edge`.
